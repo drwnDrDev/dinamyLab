@@ -17,6 +17,7 @@ use App\Http\Controllers\SearchController;
 use App\Http\Controllers\ExamenController;
 use App\Http\Controllers\SedeController;
 use App\Http\Controllers\SolicitudAnulacionController;
+use App\Http\Controllers\TurnoMuestraController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => auth()->check()
@@ -105,6 +106,13 @@ Route::middleware('auth')->group(function () {
     Route::patch('/procedimientos/{procedimiento}/estado', [ProcedimientoController::class, 'observaciones'])
         ->middleware('can:gestionar_procedimiento')
         ->name('procedimientos.observaciones');
+
+    Route::middleware(['can:ver_procedimiento', 'can:gestionar_procedimiento'])->group(function () {
+        Route::patch('/procedimientos/{procedimiento}/prioridad-muestra', [TurnoMuestraController::class, 'prioridad'])
+            ->name('procedimientos.prioridad-muestra');
+        Route::patch('/procedimientos/{procedimiento}/atender-muestra', [TurnoMuestraController::class, 'atender'])
+            ->name('procedimientos.atender-muestra');
+    });
 
     Route::delete('/procedimientos/{procedimiento}', [ProcedimientoController::class, 'destroy'])
         ->middleware('can:eliminar_procedimiento')

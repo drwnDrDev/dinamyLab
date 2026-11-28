@@ -39,7 +39,7 @@ class RevertirEstadoProcedimientos implements ShouldQueue
         $revertidos = Procedimiento::where('estado', Estado::PROCESO->value)
             ->where('updated_at', '<=', $limite)
             ->whereDoesntHave('resultado')
-            ->update(['estado' => Estado::PENDIENTE->value]);
+            ->update(['estado' => Estado::PENDIENTE->value, 'prioridad_muestra' => 0]);
         if ($revertidos !== 0) {
             \Log::info("Se han revertido $revertidos procedimientos a 'pendiente'.");
         }
@@ -60,7 +60,7 @@ class RevertirEstadoProcedimientos implements ShouldQueue
             Estado::ANULADO->value,
         ])
             ->whereHas('resultado')
-            ->update(['estado' => Estado::TERMINADO->value]);
+            ->update(['estado' => Estado::TERMINADO->value, 'prioridad_muestra' => 0]);
         if ($terminados !== 0) {
             \Log::info("Procedimientos actualizados a 'terminado': $terminados");
         }

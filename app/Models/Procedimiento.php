@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Estado;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -147,11 +149,22 @@ class Procedimiento extends Model
     {
         return $query->whereNull('resultados');
     }
+
+    public function scopePendientesDeMuestra(Builder $query): Builder
+    {
+        return $query->where('estado', Estado::PENDIENTE->value);
+    }
+
+    public function scopeOrdenDeMuestra(Builder $query): Builder
+    {
+        return $query->orderByDesc('prioridad_muestra')->orderBy('created_at')->orderBy('id');
+    }
     public function observaciones()
     {
         return $this->morphMany(Observacion::class, 'observable');
     }
     protected $casts = [
+        'prioridad_muestra' => 'integer',
         'fecha' => 'datetime',
         'rips_procesado_at' => 'datetime',
         'resultados_pdf_descargado_at' => 'datetime',

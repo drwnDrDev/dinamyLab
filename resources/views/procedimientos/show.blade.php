@@ -12,6 +12,15 @@
             <h2>Numero de orden <span class="font-semibold">{{$procedimiento->orden->numero}}</span></h2>
         </div>
         <div class="my-4"><x-solicitar-anulacion :procedimiento="$procedimiento" /></div>
+        <div class="my-4 flex flex-wrap items-center gap-3">
+            <x-status-badge :estado="$procedimiento->estado" />
+            @if ($procedimiento->estado === \App\Estado::PENDIENTE->value)
+                @if ($procedimiento->prioridad_muestra > 0)
+                    <x-status-badge tone="danger">Urgente</x-status-badge>
+                @endif
+                <a href="{{ route('procedimientos', ['estado' => \App\Estado::PENDIENTE->value]) }}" class="text-primary underline">Ver cola de muestras</a>
+            @endif
+        </div>
         @can('gestionar_procedimiento')
             @if (! $procedimiento->bloqueadoPorRips() && ($procedimiento->estado !== \App\Estado::ANULADO->value || auth()->user()->hasRole('admin')))
                 <form action="{{ route('procedimientos.observaciones', $procedimiento) }}" method="POST" class="my-4 flex flex-wrap items-end gap-3 rounded-lg border border-borders p-4">

@@ -27,6 +27,8 @@ class EventoActividad extends Model
         'resultados.descargados' => 'Descarga de resultados (PDF)',
         'resultados.impresion_solicitada' => 'Solicitud de impresión de resultados',
         'resultados.lote_procesado' => 'Procesamiento por lotes',
+        'procedimiento.prioridad_muestra_actualizada' => 'Cambio de prioridad en la cola de muestras',
+        'procedimiento.turno_muestra_atendido' => 'Inicio de toma de muestra por turno',
         'procedimiento.anulacion_solicitada' => 'Solicitud de anulación de examen',
         'procedimiento.anulacion_aprobada' => 'Aprobación de anulación de examen',
         'procedimiento.anulacion_rechazada' => 'Rechazo de anulación de examen',

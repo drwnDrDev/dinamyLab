@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Estado;
 use App\Models\Examen;
 use App\Models\Empleado;
 use App\Models\Orden;
@@ -20,14 +21,31 @@ class ProcedimientoController extends Controller
      */
     public function index(Request $request)
     {
+        $filters = $request->validate([
+            'busqueda' => 'nullable|string|max:100',
+            'estado' => ['nullable', \Illuminate\Validation\Rule::in([Estado::PENDIENTE->value, Estado::PROCESO->value])],
+        ]);
+        $pendientesMuestra = ($filters['estado'] ?? Estado::PROCESO->value) === Estado::PENDIENTE->value;
         $sede = $request->user()->hasRole('admin')
             ? $request->session()->get('sede')
             : ControlSede::autorizarSedeActiva($request);
-        $filters = $request->validate(['busqueda' => 'nullable|string|max:100']);
+        if ($pendientesMuestra && ! $sede) {
+            return redirect()->route('dashboard')->with('warning', 'Seleccione una sede para consultar los turnos de muestras.');
+        }
         $busqueda = trim($filters['busqueda'] ?? '');
-        $procedimientos = Procedimiento::with(['orden.paciente', 'examen', 'solicitudAnulacionPendiente'])
-            ->when(! $request->user()->hasRole('admin'), fn ($query) => $query->where('sede_id', $sede->id))
-            ->where('estado', 'en proceso')
+        $query = Procedimiento::query();
+        if ($pendientesMuestra) {
+            $sede = ControlSede::autorizarSedeActiva($request);
+            // Numerar antes de buscar o paginar mantiene el turno real de cada procedimiento.
+            $cola = Procedimiento::where('sede_id', $sede->id)->pendientesDeMuestra()
+                ->select('procedimientos.*')
+                ->selectRaw('ROW_NUMBER() OVER (ORDER BY prioridad_muestra DESC, created_at ASC, id ASC) AS turno_muestra');
+            $query->fromSub($cola, 'procedimientos')->orderBy('turno_muestra');
+        } else {
+            $query->when(! $request->user()->hasRole('admin'), fn ($query) => $query->where('sede_id', $sede->id))
+                ->where('estado', Estado::PROCESO->value)->orderByDesc('updated_at');
+        }
+        $procedimientos = $query->with(['orden.paciente', 'examen', 'solicitudAnulacionPendiente'])
             ->when($busqueda !== '', function ($query) use ($busqueda) {
                 $query->where(function ($query) use ($busqueda) {
                     $query->whereHas('orden', fn ($orden) => $orden->where('numero', 'like', "%{$busqueda}%")
@@ -41,11 +59,10 @@ class ProcedimientoController extends Controller
                         ->orWhereHas('examen', fn ($examen) => $examen->where('nombre', 'like', "%{$busqueda}%"));
                 });
             })
-            ->orderByDesc('updated_at')
             ->paginate(25)
             ->withQueryString();
 
-        return view('procedimientos.index', compact('procedimientos'));
+        return view('procedimientos.index', compact('procedimientos', 'pendientesMuestra', 'sede'));
     }
 
     /**
@@ -346,6 +363,7 @@ public function json_rips(Request $request)
                 $copiaProcedimiento = $procedimiento->replicate([
                     'rips_procesado_at',
                     'resultados_pdf_descargado_at',
+                    'prioridad_muestra',
                 ]);
                 $copiaProcedimiento->orden_id = $copia->id;
                 $copiaProcedimiento->save();
