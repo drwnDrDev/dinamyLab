@@ -2,14 +2,12 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Estado;
 use Illuminate\Http\Request;
 use App\Models\Procedimiento;
 use App\Models\Resultado;
 use App\Http\Controllers\Controller;
 use App\Services\ControlSede;
-use App\Services\EscogerReferencia;
-use Symfony\Component\Console\Input\Input;
+use App\Services\GuardarResultadoProcedimiento;
 
 class ResultadosController extends Controller
 {
@@ -43,44 +41,30 @@ public function show($id)
     ], 200);
 }
 
-    public function store(Request $request, Procedimiento $procedimiento)
+    public function store(Request $request, Procedimiento $procedimiento, GuardarResultadoProcedimiento $guardarResultado)
     {
-        // C-05: mismo control de sede que la edición web
         ControlSede::autorizarProcedimiento($request, $procedimiento);
-        abort_if(
-            $procedimiento->bloqueadoPorRips() || $procedimiento->resultados_pdf_descargado_at !== null,
-            409,
-            'El procedimiento o sus resultados están bloqueados.'
+        $request->validate([
+            'fecha_procedimiento' => ['nullable', 'date'],
+            'resultados' => ['sometimes', 'array'],
+        ]);
+        $valores = $request->has('resultados')
+            ? $request->input('resultados')
+            : $request->except(['_token', 'submit', 'fecha_procedimiento']);
+        $procedimiento = $guardarResultado->guardar(
+            $procedimiento,
+            $valores,
+            (int) $request->user()->empleado->id,
+            $request->date('fecha_procedimiento')
         );
-        // El empleado siempre es el autenticado; nunca el enviado por el cliente
-        $empleadoId = $request->user()->empleado->id;
 
-        // Verificar si es una solicitud JSON (desde el formulario de lotes)
-        if ($request->isJson()) {
-            $datos = $request->json()->all();
-
-            if (isset($datos['resultados']) && is_array($datos['resultados'])) {
-                // Procesar resultados en formato JSON
-                EscogerReferencia::guardaResultado($datos['resultados'], $procedimiento);
-                $procedimiento->estado = Estado::TERMINADO;
-                $procedimiento->fecha = now();
-                $procedimiento->empleado_id = $empleadoId;
-                $procedimiento->save();
-
-                return response()->json([
-                    'message' => 'Resultados guardados correctamente',
-                    'procedimiento_id' => $procedimiento->id,
-                    'estado' => $procedimiento->estado
-                ], 200);
-            }
+        if ($request->isJson() || $request->expectsJson()) {
+            return response()->json([
+                'message' => 'Resultados guardados correctamente',
+                'procedimiento_id' => $procedimiento->id,
+                'estado' => $procedimiento->estado,
+            ]);
         }
-
-        // Procesar de forma tradicional (desde formulario HTML)
-        EscogerReferencia::guardaResultado($request->except(['_token', 'submit']), $procedimiento);
-        $procedimiento->estado = Estado::TERMINADO;
-        $procedimiento->fecha = $request->input('fecha_procedimiento', now());
-        $procedimiento->empleado_id = $empleadoId;
-        $procedimiento->save();
 
         return redirect()->route('resultados.show', $procedimiento)->with('success', 'Resultados guardados correctamente.');
     }

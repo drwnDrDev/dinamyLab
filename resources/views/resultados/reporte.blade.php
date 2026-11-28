@@ -730,11 +730,10 @@
                     <div class="doc-titulo">{{ $tituloReporte }}</div>
                     @if ($orden)
                         <div class="doc-dato">Orden Nº <strong>{{ $orden['numero'] }}</strong></div>
-                        <div class="doc-dato">Fecha de atención <strong>{{ $orden['fecha_atencion'] }}</strong></div>
                     @else
                         <div class="doc-dato">Total de exámenes <strong>{{ $reporte['total_examenes'] }}</strong></div>
                     @endif
-                    <div class="doc-dato">Emitido {{ $reporte['fecha_emision'] }}</div>
+                    <div class="doc-dato">Fecha del reporte <strong>{{ $reporte['fecha_reporte'] }}</strong></div>
                 </td>
             </tr>
         </table>
@@ -810,7 +809,6 @@
                     @if ($mostrarOrden)
                         <div class="orden-seccion-encabezado">
                             Orden Nº {{ $primerExamenOrden['orden_numero'] }}
-                            <span>Fecha de atención {{ $primerExamenOrden['fecha_atencion'] }}</span>
                         </div>
                     @endif
                     @if (isset($primerExamenOrden['laboratorio']))

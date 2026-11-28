@@ -129,7 +129,7 @@ class ConstruirReporteResultados
                 'nombre' => $procedimiento->examen->nombre,
                 'orden_numero' => $procedimiento->orden->numero,
                 'fecha_atencion' => $procedimiento->orden->created_at?->format('d-m-Y') ?? '',
-                'fecha_validacion' => $procedimiento->updated_at?->format('d-m-Y H:i') ?? '',
+                'fecha_validacion' => $procedimiento->fecha?->format('d-m-Y H:i') ?? '',
                 'bacteriologo' => [
                     'nombre' => $empleado?->user?->name ?? 'Profesional no registrado',
                     'documento' => $empleado?->numero_documento ?? '',
@@ -152,7 +152,7 @@ class ConstruirReporteResultados
                 'numero' => $ordenReporte->numero,
                 'fecha_atencion' => $ordenReporte->created_at?->format('d-m-Y') ?? '',
             ] : null,
-            'fecha_emision' => now()->format('d-m-Y H:i'),
+            'fecha_reporte' => $procedimientos->max('fecha')?->format('d-m-Y H:i') ?? '',
             'codigo_verificacion' => null,
             'total_examenes' => count($examenes),
             'varias_sedes' => $laboratoriosPorSede->count() > 1,

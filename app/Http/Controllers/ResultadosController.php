@@ -11,6 +11,7 @@ use App\Services\ControlSede;
 use App\Services\EscogerReferencia;
 use App\Services\ActualizarResultados;
 use App\Services\ConstruirReporteResultados;
+use App\Services\GuardarResultadoProcedimiento;
 use App\Models\Persona;
 use App\Models\Orden;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -129,9 +130,9 @@ class ResultadosController extends Controller
                 'enPdf' => true,
             ])->setPaper('letter')->output();
 
-            $procedimientos->each(fn (Procedimiento $procedimiento) => $procedimiento->forceFill([
+            Procedimiento::withoutTimestamps(fn () => $procedimientos->each(fn (Procedimiento $procedimiento) => $procedimiento->forceFill([
                 'resultados_pdf_descargado_at' => now(),
-            ])->saveQuietly());
+            ])->saveQuietly()));
 
             return [$reporte, $contenidoPdf];
         });
@@ -182,53 +183,23 @@ class ResultadosController extends Controller
 
         return view('resultados.create', compact('parametros', 'procedimiento'));
     }
-    public function store(Request $request, Procedimiento $procedimiento)
+    public function store(Request $request, Procedimiento $procedimiento, GuardarResultadoProcedimiento $guardarResultado)
     {
-    $this->autorizarSede($request, $procedimiento);
-    abort_if(
-        $procedimiento->bloqueadoPorRips() || $procedimiento->resultados_pdf_descargado_at !== null,
-        409,
-        'El procedimiento o sus resultados están bloqueados.'
-    );
+        $this->autorizarSede($request, $procedimiento);
+        $request->validate([
+            'fecha_procedimiento' => ['nullable', 'date'],
+            'resultados' => ['sometimes', 'array'],
+        ]);
+        $valores = $request->has('resultados')
+            ? $request->input('resultados')
+            : $request->except(['_token', 'submit', 'fecha_procedimiento']);
+        $procedimiento = $guardarResultado->guardar(
+            $procedimiento,
+            $valores,
+            (int) $request->user()->empleado->id,
+            $request->date('fecha_procedimiento')
+        );
 
-    $procedimiento->fecha = $request->input('fecha_procedimiento', now()); // Actualiza la fecha del procedimiento con la fecha enviada o la fecha actual
-    $procedimiento->save();
-
-    // Validar unicidad de (procedimiento_id, parametro_id) antes de guardar
-        $input = collect($request->except(['_token', 'submit', 'resultados']));
-
-        // Si viene la estructura 'resultados' (para procesamiento por lotes), usar esa
-        if ($request->has('resultados')) {
-            $input = collect($request->input('resultados'));
-        }
-
-        $duplicates = [];
-
-        foreach ($input->keys() as $paramId) {
-            if (is_numeric($paramId) && $procedimiento->resultado()->where('parametro_id', $paramId)->exists()) {
-                $duplicates[] = $paramId;
-            }
-        }
-
-        if (!empty($duplicates)) {
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Ya existen resultados para los parámetros: ' . implode(', ', $duplicates)
-                ], 422);
-            }
-            return redirect()->back()
-                ->with('warning', 'Ya existen resultados para los parámetros: ' . implode(', ', $duplicates));
-        }
-
-        EscogerReferencia::guardaResultado($input->toArray(), $procedimiento);
-
-        $procedimiento->estado = Estado::TERMINADO; // Cambia el estado del procedimiento a 'terminado'
-        $procedimiento->fecha = now(); // Actualiza la fecha del procedimiento
-        $procedimiento->empleado_id = auth()->user()->empleado->id; // Asigna el empleado que guarda los resultados
-        $procedimiento->save();
-
-        // Si es una petición JSON (AJAX), devolver JSON
         if ($request->expectsJson()) {
             return response()->json([
                 'success' => true,
