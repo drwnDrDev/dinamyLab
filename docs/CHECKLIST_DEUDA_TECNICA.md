@@ -49,7 +49,7 @@ El trabajo se agrupa en **frentes** (ED, OB, EX, IM, NT, AU) y en una lista de *
 - **AU-02/AU-04:** existe una tabla propia de eventos y un monitor administrativo con filtros por usuario, actividad y fechas. El registro es parcial: no cubre borrados, cambios de roles ni todos los cambios de estado; no hay política de retención. El monitor no filtra por entidad/recurso.
 - **EX-07/EX-08:** además del seguimiento de estados ya registrado, ahora existe catálogo de remisiones, destinos externos y tarifas. Sigue faltando la integración con exámenes y el resultado externo.
 - **DT-14:** continúa la discrepancia entre `Cache::has('Eps')` y `Cache::get('EPS')`; el código aún despacha `TestJob` cuando faltan catálogos.
-- **DT-16:** sigue abierto y es de prioridad alta. El endpoint web `POST /reportes/rips` continúa enviando `sexo` directamente en `codSexo`, en vez de `sexo_rips`; no hay una prueba de integración que valide el JSON final.
+- **DT-16 al corte del 2026-11-29:** el endpoint web enviaba `sexo` directamente en `codSexo` y no había prueba de integración del JSON final. Resuelto en el seguimiento del 2026-11-30; ver [RipsExportTest.php](../tests/Feature/RipsExportTest.php).
 - **DT-17/DT-18:** `tests/TestCase.php` sigue sin guard contra una base de desarrollo con configuración en caché; `public/storage` continúa versionado como enlace simbólico absoluto al contenedor.
 - **DT-19/DT-20:** el reporte continúa aceptando solo PNG/JPEG y obtiene «Registro médico» del documento del primer prestador; el SVG y la definición del dato profesional siguen pendientes.
 - **DT-21:** el código actual incluye `ANULADO` entre los estados finales para cerrar órdenes. Falta la decisión funcional explícita de D-10; el comentario antiguo sobre que no cerraba la orden ya no describe el código.
@@ -61,6 +61,12 @@ Informe detallado: [INFORME_AUDITORIA_DEUDA_TECNICA_2026-11-29.md](./INFORME_AUD
 Roadmap de la semana: [ROADMAP_SEMANAL_2026-11-30_A_2026-12-06.md](./ROADMAP_SEMANAL_2026-11-30_A_2026-12-06.md).
 
 **Pruebas del corte:** PHP en Docker/SQLite en memoria: 336 pasaron (1.802 aserciones, 58,10 s); JavaScript con `node --test "tests/js/**/*.test.js"`: 38 pasaron, 0 fallaron. El comando `pnpm test` intentó reconciliar `node_modules` y se detuvo por falta de TTY; se ejecutó directamente el script Node definido en `package.json`.
+
+### Seguimiento 2026-11-30
+
+- **DT-03 cerrado:** `EmpresaSeeder` y `DemoSeeder` usan datos sintéticos; se retiraron los datos personales del prestador y las identificaciones fijas del código RIPS legado. El método RIPS de `Api\ResultadosController` no tenía ruta ni consumidores y fue eliminado. La exportación activa obtiene la identificación del obligado de la empresa y la del profesional del empleado asignado; falla con error de validación si esos datos requeridos faltan.
+- **DT-16 cerrado:** `POST /reportes/rips` usa `sexo_rips`. `RipsExportTest` compara el JSON completo con casos sintéticos para `M`, `F` e `I`.
+- Validación dentro de Docker: `docker compose exec -T app php artisan test --compact tests/Feature/RipsExportTest.php tests/Feature/MonitorActividadTest.php` — 9 pruebas, 78 aserciones.
 
 ---
 
@@ -297,7 +303,7 @@ Notas para el BE:
 |---|---|---|---|---|---|---|---|
 | `[~]` | DT-01 | Infra | Spike S0: ¿el hosting ejecuta Composer y npm? ¿Qué versión de PHP ofrece? De eso depende si se versionan `vendor/` y `public/build/` | `composer.json`, `.cpanel.yml` | 2–4h | 🔴 | Antes C-04. Ver regla 3 |
 | `[x]` | DT-02 | BE | Borrar el bloque comentado de la ruta `/migracion` | `routes/web.php:28-35` | 0.5h | 🟠 | Hecho en `181b2424` (2026-11-04); se marcó en la revisión del 2026-11-12 |
-| `[ ]` | DT-03 | BE | Quitar cédulas de profesionales de `EmpresaSeeder` y de los valores por defecto de `json_rips` | `EmpresaSeeder`, `ProcedimientoController`, `Api\ResultadosController` | 1h | 🟡 | Resto de C-10. El código RIPS legado conserva datos por defecto; no copiar identificadores reales a informes o fixtures. |
+| `[x]` | DT-03 | BE | Quitar cédulas de profesionales de `EmpresaSeeder` y valores de identificación por defecto de `json_rips` | `EmpresaSeeder`, `DemoSeeder`, `ProcedimientoController`, `Api\ResultadosController` | 1h | 🟡 | 2026-11-30: seeders sintéticos, método legado sin consumidores retirado e identificaciones RIPS derivadas de empresa/profesional configurados. |
 | `[ ]` | DT-14 | BE | `caja()`: clave de caché `Eps`/`EPS` inconsistente y `TestJob` en cada petición sin caché | `AdministracionController.php:14-40` | 1h | 🟠 | Nuevo |
 | `[x]` | DT-04 | BE | `Api\ExamenesController::obtenerPrecio`: publicar la ruta o borrar el método y sus 8 tests `skipped` | `ExamenesPrecioApiTest` | 1–2h | 🟠 | 2026-11-12, PR #72: ruta `GET /api/examenes/precio` publicada y tests activos |
 | `[ ]` | DT-05 | BE | Quitar N+1 del dashboard y del listado de personas | `EmpleadoController::dashboard()`, `Api\ListaPersonasController` | 6–10h | 🟡 | 2026-11-29: se paginan órdenes, pero el dashboard aún carga todos los procedimientos y accede a relaciones sin eager loading completo; sigue pendiente. |
@@ -309,7 +315,7 @@ Notas para el BE:
 | `[ ]` | DT-11 | BE | Transacciones en las operaciones masivas | `ListaPersonasController`, `ReprocesarController` | 2–4h | 🟠 | Antes M-06 |
 | `[ ]` | DT-12 | BE | Validación con Form Requests en lugar de inline | Controllers | 4–8h | 🟠 | Antes M-08. Avanza con ED-02 |
 | `[ ]` | DT-13 | BE | Lógica de controllers a services y unificar web/API (persona, orden, resultados) | 75 controllers | Continuo | 🟠 | Antes I-09 e I-10. Hacerlo al tocar cada módulo |
-| `[ ]` | DT-16 | BE | `json_rips` envía `$paciente->sexo` (`F`/`M`/`I`) en `codSexo`; RIPS espera `H`/`M`/`I`. Volver a `sexo_rips` y restaurar los tests de `Sexo::aRips()` que se borraron | `ProcedimientoController.php:208`, `tests/Unit/SexoTest.php` | 0.5–1h | 🔴 | 2026-11-29: continúa en la ruta web activa `POST /reportes/rips`; no hay prueba que valide el campo en el JSON exportado. |
+| `[x]` | DT-16 | BE | Exportar `sexo_rips` (`H`/`M`/`I`) y verificar el JSON RIPS completo | `ProcedimientoController.php`, `tests/Feature/RipsExportTest.php` | 0.5–1h | 🔴 | 2026-11-30: prueba de integración compara la respuesta completa con datos sintéticos y valida los tres mapeos. |
 | `[ ]` | DT-17 | Infra | Evitar que los tests corran contra MySQL cuando hay caché de configuración: `.env.testing` propio o un guard en `TestCase` que aborte si `DB_DATABASE` no es la de pruebas | `tests/TestCase.php`, `.env.testing.example` | 1h | 🔴 | 2026-11-29: `tests/TestCase.php` sigue sin guard. Esta auditoría corrió con DB SQLite en memoria y rutas de caché aisladas; eso no elimina el riesgo del runner habitual. |
 | `[ ]` | DT-18 | Infra | Sacar `public/storage` de git (symlink absoluto a `/var/www/html/...`) y crearlo con `php artisan storage:link` en cada entorno; agregarlo a `.gitignore` y a `DESPLIEGUE_INSTANCIAS.md` | `public/storage`, `.gitignore` | 0.5h | 🟡 | 2026-11-29: el enlace absoluto sigue versionado y no está ignorado. |
 | `[ ]` | DT-19 | BE | Logos SVG en el reporte: convertir `014.svg`/`015.svg` a PNG o aceptar SVG en `imagenComoDataUri()` (DomPDF los dibuja con limitaciones) | `ConstruirReporteResultados`, `storage/app/public/logos/` | 1–2h | 🟡 | 2026-11-29: el helper aún acepta solo MIME PNG/JPEG; los SVG no se incluyen como logo en el PDF. |

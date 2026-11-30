@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\ActividadController;
 use App\Models\EventoActividad;
+use App\Models\Empleado;
 use App\Models\Examen;
 use App\Models\Orden;
 use App\Models\Parametro;
@@ -166,8 +167,14 @@ class MonitorActividadTest extends TestCase
         $sede = Sede::factory()->create();
         $otraSede = Sede::factory()->create();
         $paciente = Persona::factory()->create();
+        $empleado = Empleado::factory()->create([
+            'empresa_id' => $sede->empresa_id,
+            'tipo_documento_id' => 1,
+            'numero_documento' => '9000000020',
+        ]);
         $orden = Orden::create(['sede_id' => $sede->id, 'paciente_id' => $paciente->id, 'user_id' => $usuario->id, 'numero' => 446, 'total' => 0]);
         $orden->procedimientos()->create([
+            'empleado_id' => $empleado->id,
             'examen_id' => Examen::factory()->create()->id, 'sede_id' => $sede->id, 'fecha' => '2026-11-10 12:00:00', 'estado' => 'terminado',
             'diagnostico_principal' => 'Z017', 'codigo_finalidad' => '15', 'codigo_modalidad' => '01', 'codigo_via_ingreso' => '01',
         ]);
@@ -188,4 +195,5 @@ class MonitorActividadTest extends TestCase
         $this->postJson(route('descargar.rips'), $fechas + ['sede_id' => $sede->id])->assertForbidden();
         $this->assertSame(1, EventoActividad::where('evento', 'rips.descargados')->count());
     }
+
 }

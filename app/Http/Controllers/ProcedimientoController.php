@@ -262,7 +262,8 @@ public function json_rips(Request $request)
         $procedimientosProcesados = Procedimiento::query()
             ->with([
                 'orden.paciente.tipo_documento',
-                'sede',
+                'sede.empresa',
+                'empleado.tipo_documento',
                 'examen',
                 'servicioHabilitado',
                 'diagnosticoPrincipal',
@@ -282,6 +283,23 @@ public function json_rips(Request $request)
             \App\Estado::TERMINADO->value,
             \App\Estado::ENTREGADO->value,
         ])->values();
+
+        $nitObligado = trim((string) ($sede->empresa?->nit ?? ''));
+        if ($nitObligado === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'sede_id' => 'La sede no tiene un NIT configurado para exportar RIPS.',
+            ]);
+        }
+
+        foreach ($procedimientosParaEnvio as $procedimientoParaEnvio) {
+            $empleado = $procedimientoParaEnvio->empleado;
+            if (! $empleado || blank($empleado->numero_documento) || blank($empleado->tipo_documento?->cod_rips)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'empleado_id' => 'Cada procedimiento enviado a RIPS debe tener un profesional con tipo y número de documento.',
+                ]);
+            }
+        }
+
         Procedimiento::query()->whereKey($procedimientosProcesados->modelKeys())
             ->update(['rips_procesado_at' => now()]);
 
@@ -296,7 +314,7 @@ public function json_rips(Request $request)
                     'numDocumentoIdentificacion' => $paciente->numero_documento,
                     'tipoUsuario' => '04',
                     'fechaNacimiento' => $paciente->fecha_nacimiento->format('Y-m-d'),
-                    'codSexo' => $paciente->sexo,
+                    'codSexo' => $paciente->sexo_rips,
                     'codPaisResidencia' => $paciente->cod_pais_residencia ?? '170',
                     'codMunicipioResidencia' => $paciente->cod_municipio_residencia ?? '11001',
                     'codZonaTerritorialResidencia' => $paciente->cod_zona_territorial_residencia ?? '01',
@@ -316,8 +334,8 @@ public function json_rips(Request $request)
                                 'grupoServicios' => $procedimiento->servicioHabilitado->codigo_grupo ?? '03',
                                 'codServicio' => $procedimiento->codigo_servicio,
                                 'finalidadTecnologiaSalud' => $procedimiento->codigo_finalidad,
-                                'tipoDocumentoIdentificacion' => 'CC',
-                                'numDocumentoIdentificacion' => '51934571',
+                                'tipoDocumentoIdentificacion' => $procedimiento->empleado->tipo_documento->cod_rips,
+                                'numDocumentoIdentificacion' => $procedimiento->empleado->numero_documento,
                                 'codDiagnosticoPrincipal' => $procedimiento->diagnosticoPrincipal?->codigo,
                                 'codDiagnosticoRelacionado' => $procedimiento->diagnosticoRelacionado?->codigo,
                                 'codComplicacion' => null,
@@ -333,7 +351,7 @@ public function json_rips(Request $request)
             });
 
         $json = json_encode([
-            'numDocumentoIdObligado' => '51934571',
+            'numDocumentoIdObligado' => explode('-', $nitObligado, 2)[0],
             'numFactura' => null,
             'tipoNota' => 'RS',
             'numNota' => date('Ym'),

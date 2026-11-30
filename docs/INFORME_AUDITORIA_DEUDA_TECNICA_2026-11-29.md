@@ -4,6 +4,8 @@
 **Base de comparación:** revisión del checklist del 2026-11-16 (PR #73 a #77).  
 **Código revisado hasta:** `3e428e97` (`peromiso y vistas`, 2026-11-29).
 
+**Seguimiento 2026-11-30:** DT-16 y DT-03 se cerraron después del corte. La exportación activa usa `sexo_rips` y cuenta con una prueba de integración del JSON RIPS completo. Los seeders de demostración ahora usan datos sintéticos; el método RIPS legado sin ruta ni consumidores fue retirado, y las identificaciones del export se toman de la empresa y el profesional configurados. La prueba focalizada se ejecutó en Docker: 9 pruebas, 78 aserciones.
+
 ## Resumen ejecutivo
 
 Desde la revisión anterior se incorporaron mejoras verificables en gestión de muestras, permisos, detalle de órdenes, reportes firmados, auditoría parcial, catálogo de remisiones y respaldos de base de datos. También se recuperó la suite PHP en Docker: **336 pruebas pasaron, con 1.802 aserciones**; en JavaScript pasaron **38 pruebas**.
@@ -62,7 +64,7 @@ La deuda no está cerrada. Los riesgos que conviene atender primero son la gener
 
 ## Próximos pasos recomendados
 
-1. Corregir DT-16 y añadir una prueba del JSON RIPS completo; revisar simultáneamente DT-03 para retirar datos de identificación/defaults en código legado.
+1. **Resuelto 2026-11-30:** corregir DT-16, cubrir el JSON RIPS completo y retirar los datos identificativos/defaults de DT-03; evidencia en [RipsExportTest.php](../tests/Feature/RipsExportTest.php).
 2. Implementar el guard de DT-17 antes de volver a ejecutar tests con configuraciones cacheadas.
 3. Definir y persistir consentimiento/versión del aviso (AU-01/AU-05) antes de presentar la pantalla como gestión de consentimiento.
 4. Acordar alcance y operación de notificaciones, configurar un mailer real y probar verificación/cambio de email y resultado listo con `Mail::fake()` y entrega de staging.
