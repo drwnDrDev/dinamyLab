@@ -50,7 +50,7 @@ El trabajo se agrupa en **frentes** (ED, OB, EX, IM, NT, AU) y en una lista de *
 - **EX-07/EX-08:** además del seguimiento de estados ya registrado, ahora existe catálogo de remisiones, destinos externos y tarifas. Sigue faltando la integración con exámenes y el resultado externo.
 - **DT-14:** continúa la discrepancia entre `Cache::has('Eps')` y `Cache::get('EPS')`; el código aún despacha `TestJob` cuando faltan catálogos.
 - **DT-16 al corte del 2026-11-29:** el endpoint web enviaba `sexo` directamente en `codSexo` y no había prueba de integración del JSON final. Resuelto en el seguimiento del 2026-11-30; ver [RipsExportTest.php](../tests/Feature/RipsExportTest.php).
-- **DT-17/DT-18:** `tests/TestCase.php` sigue sin guard contra una base de desarrollo con configuración en caché; `public/storage` continúa versionado como enlace simbólico absoluto al contenedor.
+- **DT-18:** `public/storage` continúa versionado como enlace simbólico absoluto al contenedor.
 - **DT-19/DT-20:** el reporte continúa aceptando solo PNG/JPEG y obtiene «Registro médico» del documento del primer prestador; el SVG y la definición del dato profesional siguen pendientes.
 - **DT-21:** el código actual incluye `ANULADO` entre los estados finales para cerrar órdenes. Falta la decisión funcional explícita de D-10; el comentario antiguo sobre que no cerraba la orden ya no describe el código.
 - **NT:** `.env.example` usa `MAIL_MAILER=log`; no se verificó entrega SMTP real. No se encontraron notificaciones propias de resultados a pacientes/prestadores. `User` tampoco implementa `MustVerifyEmail`.
@@ -67,6 +67,8 @@ Roadmap de la semana: [ROADMAP_SEMANAL_2026-11-30_A_2026-12-06.md](./ROADMAP_SEM
 - **DT-03 cerrado:** `EmpresaSeeder` y `DemoSeeder` usan datos sintéticos; se retiraron los datos personales del prestador y las identificaciones fijas del código RIPS legado. El método RIPS de `Api\ResultadosController` no tenía ruta ni consumidores y fue eliminado. La exportación activa obtiene la identificación del obligado de la empresa y la del profesional del empleado asignado; falla con error de validación si esos datos requeridos faltan.
 - **DT-16 cerrado:** `POST /reportes/rips` usa `sexo_rips`. `RipsExportTest` compara el JSON completo con casos sintéticos para `M`, `F` e `I`.
 - Validación dentro de Docker: `docker compose exec -T app php artisan test --compact tests/Feature/RipsExportTest.php tests/Feature/MonitorActividadTest.php` — 9 pruebas, 78 aserciones.
+- **DT-17 cerrado:** `TestCase` valida la configuración efectiva antes de ejecutar `RefreshDatabase` u otros rasgos; acepta únicamente `APP_ENV=testing` y SQLite `:memory:`, sin URL ni conexiones read/write. Una prueba sustituye el default por una conexión MySQL sintética y confirma el rechazo sin crear una conexión.
+- Validación dentro de Docker: `docker compose exec -T app php artisan test --compact tests/Feature/TestDatabaseSafetyTest.php` — 1 prueba, 2 aserciones.
 
 ---
 
@@ -118,14 +120,11 @@ Roadmap de la semana: [ROADMAP_SEMANAL_2026-11-30_A_2026-12-06.md](./ROADMAP_SEM
 
 **Tests (2026-11-12, con ED-04/ED-05):** 202 pasan, 0 fallan, 0 `skipped` en PHP; 36 pasan en JS. Los PR #64 a #72 agregan tests en `OrdenEdicionReporteTest`, `PermissionProfilesTest`, `ExamenCategoriasTest`, `ExamenProcedimientosTest` y `TarifasPermisosTest`.
 
-**Cuidado al correr los tests:** si existe `bootstrap/cache/config.php` (`php artisan optimize` o `config:cache`), PHPUnit ignora el SQLite en memoria de `phpunit.xml` y `RefreshDatabase` **borra la base MySQL de desarrollo**. Pasó el 2026-11-12. Correrlos sin la caché:
+**Incidente histórico (2026-11-12):** con `bootstrap/cache/config.php`, la configuración cacheada puede prevalecer sobre el SQLite en memoria de `phpunit.xml` y `RefreshDatabase` puede operar contra MySQL. DT-17 agrega un guard en `tests/TestCase.php`: antes de ejecutar rasgos de base de datos, exige entorno `testing`, conexión SQLite y base `:memory:`; cualquier otra configuración aborta el test.
 
 ```bash
-docker compose exec -T -e APP_CONFIG_CACHE=/tmp/sin-cache-config.php -e APP_ROUTES_CACHE=/tmp/sin-cache-rutas.php \
-  -e APP_EVENTS_CACHE=/tmp/sin-cache-eventos.php -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: app php artisan test
+docker compose exec -T app php artisan test --compact
 ```
-
-o borrar la caché antes con `php artisan optimize:clear` (ver DT-17).
 
 ---
 
@@ -316,7 +315,7 @@ Notas para el BE:
 | `[ ]` | DT-12 | BE | Validación con Form Requests en lugar de inline | Controllers | 4–8h | 🟠 | Antes M-08. Avanza con ED-02 |
 | `[ ]` | DT-13 | BE | Lógica de controllers a services y unificar web/API (persona, orden, resultados) | 75 controllers | Continuo | 🟠 | Antes I-09 e I-10. Hacerlo al tocar cada módulo |
 | `[x]` | DT-16 | BE | Exportar `sexo_rips` (`H`/`M`/`I`) y verificar el JSON RIPS completo | `ProcedimientoController.php`, `tests/Feature/RipsExportTest.php` | 0.5–1h | 🔴 | 2026-11-30: prueba de integración compara la respuesta completa con datos sintéticos y valida los tres mapeos. |
-| `[ ]` | DT-17 | Infra | Evitar que los tests corran contra MySQL cuando hay caché de configuración: `.env.testing` propio o un guard en `TestCase` que aborte si `DB_DATABASE` no es la de pruebas | `tests/TestCase.php`, `.env.testing.example` | 1h | 🔴 | 2026-11-29: `tests/TestCase.php` sigue sin guard. Esta auditoría corrió con DB SQLite en memoria y rutas de caché aisladas; eso no elimina el riesgo del runner habitual. |
+| `[x]` | DT-17 | Infra | Evitar que los tests corran contra MySQL cuando hay caché de configuración | `tests/TestCase.php`, `tests/Feature/TestDatabaseSafetyTest.php` | 1h | 🔴 | 2026-11-30: valida el entorno y la conexión efectiva antes de los rasgos de BD; prueba fail-fast con MySQL sintético. Se documenta el comando Docker habitual. |
 | `[ ]` | DT-18 | Infra | Sacar `public/storage` de git (symlink absoluto a `/var/www/html/...`) y crearlo con `php artisan storage:link` en cada entorno; agregarlo a `.gitignore` y a `DESPLIEGUE_INSTANCIAS.md` | `public/storage`, `.gitignore` | 0.5h | 🟡 | 2026-11-29: el enlace absoluto sigue versionado y no está ignorado. |
 | `[ ]` | DT-19 | BE | Logos SVG en el reporte: convertir `014.svg`/`015.svg` a PNG o aceptar SVG en `imagenComoDataUri()` (DomPDF los dibuja con limitaciones) | `ConstruirReporteResultados`, `storage/app/public/logos/` | 1–2h | 🟡 | 2026-11-29: el helper aún acepta solo MIME PNG/JPEG; los SVG no se incluyen como logo en el PDF. |
 | `[?]` | DT-20 | Decisión + BE | «Registro médico» en el reporte: hoy es la cédula del primer `prestador`. Definir si es el registro profesional (campo nuevo en `empleados`), de quién (¿el bacteriólogo que valida cada examen, que ya sale en la firma?) y si va por sede | `ConstruirReporteResultados::datosSede()` | 1–2h | 🟡 | 2026-11-29: el reporte sigue leyendo `numero_documento` del primer empleado prestador. Decisión D-09 pendiente. |

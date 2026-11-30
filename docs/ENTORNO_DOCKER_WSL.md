@@ -110,7 +110,7 @@ docker compose logs -f app           # logs (app, queue, vite, db, web)
 docker compose exec app php artisan <comando>
 docker compose exec app composer <comando>
 docker compose exec app php artisan tinker
-docker compose exec app php artisan test
+docker compose exec -T app php artisan test --compact
 
 docker compose exec vite corepack pnpm <comando>   # p. ej. pnpm build
 docker compose exec db mysql -u root -p            # consola MySQL
@@ -172,7 +172,12 @@ docker compose exec app php artisan migrate:fresh --seed
 
 - **`vendor/` no está en git.** Después de clonar, o cuando cambie
   `composer.lock`, ejecuta `docker compose exec app composer install`.
-- **Los tests siguen usando SQLite en memoria** (`phpunit.xml`), no MySQL.
+- **Los tests usan SQLite en memoria** (`phpunit.xml`), no MySQL. `tests/TestCase.php`
+  comprueba la configuración efectiva antes de migrar o limpiar tablas y aborta si
+  no es `APP_ENV=testing` con SQLite `:memory:`. Así, una configuración MySQL
+  cacheada no llega a conectarse. Ejecuta la suite con
+  `docker compose exec -T app php artisan test --compact`; no es necesario limpiar
+  la caché de Laravel para mantener protegida la base de datos.
 - **Búsquedas `LIKE`:** MySQL con `utf8mb4_unicode_ci` no distingue mayúsculas
   ni tildes (`jose` encuentra `José`). SQLite sí distinguía tildes, así que el
   comportamiento de búsqueda mejora, no empeora.
