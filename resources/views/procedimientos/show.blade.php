@@ -1,16 +1,69 @@
-<x-app-layout >
+<x-app-layout>
     <x-slot name="title">
-       {{$procedimiento->orden->paciente->nombreCompleto()}} - {{ $procedimiento->examen->nombre }}
+        {{ $procedimiento->orden->paciente->nombreCompleto() }} - {{ $procedimiento->examen->nombre }}
     </x-slot>
-<x-slot name="header">
-            <h2 class="text-xl font-semibold">{{$procedimiento->orden->paciente->nombreCompleto()}}</h2>
-          <p> Edad: {{ $procedimiento->orden->paciente->edad()}} </p>  <h2 class="text-xl font-semibold">{{$procedimiento->orden->paciente->tipo_documento->cod_rips}} {{$procedimiento->orden->paciente->numero_documento}}</h2>
-
+    <x-slot name="header">
+        <h2 class="text-xl font-semibold">{{ $procedimiento->orden->paciente->nombreCompleto() }}</h2>
+        <p>Edad: {{ $procedimiento->orden->paciente->edad() ?? 'No registrada' }}</p>
+        <p>{{ $procedimiento->orden->paciente->tipo_documento?->cod_rips }} {{ $procedimiento->orden->paciente->numero_documento }}</p>
     </x-slot>
     <x-canva>
-        <div class="flex justify-around">
-            <h2>Numero de orden <span class="font-semibold">{{$procedimiento->orden->numero}}</span></h2>
+        @php
+            $paciente = $procedimiento->orden->paciente;
+            $contacto = $procedimiento->contactoEmergencia ?? $paciente->contactoEmergencia;
+        @endphp
+
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-xl font-bold text-secondary">{{ $procedimiento->examen->nombre }}</h2>
+                <p class="text-sm text-gray-600">Orden #{{ $procedimiento->orden->numero }}</p>
+            </div>
+            <x-status-badge :estado="$procedimiento->estado" />
         </div>
+
+        <section class="mb-6 rounded-lg border border-borders p-4">
+            <h3 class="mb-3 text-base font-semibold">Información para la toma de muestra</h3>
+            <dl class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <dt class="text-sm text-gray-600">Fecha y hora</dt>
+                    <dd class="font-medium">{{ $procedimiento->fecha?->format('d/m/Y H:i') ?? 'No registrada' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-gray-600">Sede</dt>
+                    <dd class="font-medium">{{ $procedimiento->sede?->nombre ?? 'No registrada' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-gray-600">Acompañante</dt>
+                    @if ($contacto?->acompanante)
+                        <dd class="font-medium">
+                            {{ $contacto->acompanante->nombreCompleto() }}
+                            <span class="block text-sm font-normal text-gray-600">
+                                {{ $contacto->parentesco }}
+                                @if ($contacto->acompanante->tipo_documento)
+                                    · {{ $contacto->acompanante->tipo_documento->cod_rips }} {{ $contacto->acompanante->numero_documento }}
+                                @endif
+                            </span>
+                        </dd>
+                    @else
+                        <dd class="font-medium">No registrado</dd>
+                    @endif
+                </div>
+                @if (filled($procedimiento->orden->observaciones))
+                    <div>
+                        <dt class="text-sm text-gray-600">Indicaciones de la orden</dt>
+                        <dd class="font-medium">{{ $procedimiento->orden->observaciones }}</dd>
+                    </div>
+                @endif
+            </dl>
+        </section>
+
+        <section class="mb-6 rounded-lg border border-borders p-4">
+            <h3 class="mb-2 text-base font-semibold">Consentimientos y autorizaciones</h3>
+            <p class="text-sm text-gray-600">
+                El sistema aún no registra el consentimiento informado ni la autorización para el uso de datos.
+            </p>
+        </section>
+
         @can('gestionar_procedimiento')
             @if (! $procedimiento->bloqueadoPorRips())
                 <form action="{{ route('procedimientos.observaciones', $procedimiento) }}" method="POST" class="my-4 flex flex-wrap items-end gap-3 rounded-lg border border-borders p-4">
@@ -25,8 +78,11 @@
                         </select>
                     </label>
                     <label class="min-w-52 flex-[2] text-sm font-medium">
-                        Observación
-                        <input name="observacion" required maxlength="255" class="mt-1 w-full rounded-md border border-borders px-3 py-2">
+                        Observación del cambio
+                        <input name="observacion" value="{{ old('observacion') }}" required maxlength="255" class="mt-1 w-full rounded-md border border-borders px-3 py-2">
+                        @error('observacion')
+                            <span class="mt-1 block text-sm text-red-700">{{ $message }}</span>
+                        @enderror
                     </label>
                     <button type="submit" class="btn btn-primary">Guardar estado</button>
                 </form>
@@ -34,6 +90,23 @@
                 <p class="my-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Este procedimiento fue exportado a RIPS y su estado está bloqueado.</p>
             @endif
         @endcan
+
+        @if ($procedimiento->observaciones->isNotEmpty())
+            <section class="my-6">
+                <h3 class="mb-3 text-base font-semibold">Historial de observaciones</h3>
+                <ul class="space-y-2">
+                    @foreach ($procedimiento->observaciones as $observacion)
+                        <li class="rounded-md border border-borders p-3">
+                            <p>{{ $observacion->observacion }}</p>
+                            <time class="text-xs text-gray-600" datetime="{{ $observacion->created_at->toIso8601String() }}">
+                                {{ $observacion->created_at->format('d/m/Y H:i') }}
+                            </time>
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
         @can('eliminar_procedimiento')
             @unless ($procedimiento->bloqueadoPorRips())
                 <form action="{{ route('procedimientos.destroy', $procedimiento) }}" method="POST" class="my-3" onsubmit="return confirm('¿Eliminar este procedimiento?');">
@@ -43,6 +116,7 @@
                 </form>
             @endunless
         @endcan
+
         @if ($navegacion['anterior'] || $navegacion['siguiente'])
             <nav class="my-4 flex flex-wrap items-center justify-between gap-3" aria-label="Navegar por los exámenes de la orden">
                 @if ($navegacion['anterior'])
@@ -59,25 +133,5 @@
                 @endif
             </nav>
         @endif
-        <div>
-            <h2 class="font-bold mb-4 text-xl text-secondary">Resultados del Examen</h2>
-            <p class="text-gray-600 mb-4">Examen: {{ $procedimiento->examen->nombre }}</p>
-            <p class="text-gray-600 mb-4">CUP: {{ $procedimiento->examen->cup }}</p>
-            <p class="text-gray-600 mb-4">Valor: ${{ number_format($procedimiento->examen->valor, 2) }}</p>
-        </div>
-        <form method="POST"  class="mt-4">
-            @csrf
-            <div class="w-full bg-white p-4 border border-gray-300 rounded-sm shadow-md my-4">
-                <x-input-label for="resultado">Resultado</x-input-label>
-                <textarea id="resultado" name="resultado" class="form-textarea w-full h-32" placeholder="Escribe aquí el resultado del examen..."></textarea>
-            </div>
-            <div class="flex justify-end">
-                <x-primary-button type="submit">Guardar Resultado</x-primary-button>
-            </div>
-
     </x-canva>
-
-
-
-
 </x-app-layout>

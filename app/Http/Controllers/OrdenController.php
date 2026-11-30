@@ -190,7 +190,7 @@ class OrdenController extends Controller
     {
         ControlSede::autorizarOrden(request(), $orden);
         $orden->load([
-            'paciente.tipo_documento', 'paciente.telefonos', 'examenes', 'procedimientos.examen', 'remisiones.ipsExterna', 'user',
+            'paciente.tipo_documento', 'paciente.telefonos', 'examenes', 'procedimientos.examen', 'procedimientos.resultado', 'remisiones.ipsExterna', 'user',
             // telefonos y direccion de Sede recurren a la empresa: no se pueden precargar.
             'sede.empresa',
         ]);

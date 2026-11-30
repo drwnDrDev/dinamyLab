@@ -640,9 +640,17 @@ class PermissionProfilesTest extends TestCase
                 ->assertDontSee(route('resultados.show', $vacio), false)
                 ->assertSee(route('resultados.show', $publicado), false);
         }
+        $this->get(route('ordenes.show', $orden))
+            ->assertSee('Ver resultado')
+            ->assertSee('Descargar PDF de la orden');
         $this->actingAs($this->prestador)->get(route('personas.show', $persona))
             ->assertOk()->assertSee('Examenes en Proceso')->assertSee(route('resultados.create', $pendiente), false);
-        $this->get(route('ordenes.show', $orden))->assertOk()->assertSee(route('resultados.show', $pendiente), false);
+        $this->get(route('ordenes.show', $orden))->assertOk()
+            ->assertSee(route('examenes.lote', $pendiente->examen), false)
+            ->assertSee(route('procedimientos.show', $pendiente), false)
+            ->assertSee(route('resultados.create', $pendiente), false)
+            ->assertSee('Procesar')
+            ->assertDontSee(route('resultados.show', $pendiente), false);
     }
 
     private function userForRole(string $role): User

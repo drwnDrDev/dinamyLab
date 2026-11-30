@@ -84,6 +84,14 @@ class ProcedimientoController extends Controller
             return redirect()->route('resultados.show', $procedimiento);
         }
 
+        $procedimiento->load([
+            'orden.paciente.tipo_documento',
+            'orden.paciente.contactoEmergencia.acompanante.tipo_documento',
+            'contactoEmergencia.acompanante.tipo_documento',
+            'examen',
+            'sede',
+            'observaciones',
+        ]);
         $navegacion = $procedimiento->procedimientosAdyacentesEnOrden();
 
         return view('procedimientos.show', compact('procedimiento', 'navegacion'));

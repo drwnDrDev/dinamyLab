@@ -7,6 +7,9 @@
             ->values();
         $examenesListos = $procedimientosVisibles->filter(fn ($procedimiento) => in_array($procedimiento->estado, $finales, true))->count();
         $avanceExamenes = $procedimientosVisibles->count() > 0 ? round($examenesListos / $procedimientosVisibles->count() * 100) : 0;
+        $puedeProcesarResultados = auth()->user()->hasRole('prestador')
+            && ! auth()->user()->hasRole('admin')
+            && auth()->user()->can('registrar_resultado');
         $remisionesFinalizadas = $orden->remisiones->filter(fn ($remision) => in_array($remision->estado, [\App\Estado::TERMINADO, \App\Estado::ENTREGADO, \App\Estado::ANULADO], true))->count();
         $totalOrden = $orden->total - $orden->descuento;
         $saldo = $totalOrden - $orden->abono;
@@ -124,34 +127,55 @@
                     </div>
                 @endif
             </div>
-            <x-index.table class="min-w-[520px]">
+            <x-index.table class="min-w-[680px]">
                 <x-slot name="head">
                     <th scope="col" class="w-10 !pr-0"><span class="sr-only">Número</span></th>
                     <th scope="col">Examen</th>
                     <th scope="col" class="w-40">Toma</th>
                     <th scope="col" class="w-36">Estado</th>
-                    <th scope="col" class="w-10"><span class="sr-only">Abrir</span></th>
+                    <th scope="col" class="w-48">Resultado</th>
                 </x-slot>
 
                 @forelse ($procedimientosVisibles as $procedimiento)
                     @php
-                        $urlProcedimiento = auth()->user()->can('ver_resultado')
-                            ? route('resultados.show', $procedimiento)
-                            : route('procedimientos.show', $procedimiento);
+                        $resultadoPublicado = $procedimiento->tieneResultadosPublicados();
+                        $estadoFinal = in_array($procedimiento->estado, $finales, true);
                     @endphp
-                    <tr data-url="{{ $urlProcedimiento }}" onclick="window.location.href=this.dataset.url">
+                    <tr>
                         <td class="!pr-0 text-[13px] tabular-nums text-slate-400">{{ $loop->iteration }}</td>
-                        <td><a href="{{ $urlProcedimiento }}" class="font-semibold text-text hover:text-primary-strong dark:text-slate-50">{{ $procedimiento->examen->nombre }}</a></td>
+                        <td>
+                            @if ($puedeProcesarResultados)
+                                <a href="{{ route('examenes.lote', $procedimiento->examen) }}" class="font-semibold text-text hover:text-primary-strong dark:text-slate-50">
+                                    {{ $procedimiento->examen->nombre }}
+                                    <span class="block text-xs font-normal text-primary-strong">Procesar por lote</span>
+                                </a>
+                            @else
+                                <span class="font-semibold text-text dark:text-slate-50">{{ $procedimiento->examen->nombre }}</span>
+                            @endif
+                        </td>
                         <td class="tabular-nums text-slate-600 dark:text-slate-300">
                             {{ $procedimiento->fecha->format('d/m/Y') }}
                             <span class="text-[13px] text-muted dark:text-slate-400">{{ $procedimiento->fecha->format('H:i') }}</span>
                         </td>
-                        <td><x-status-badge :estado="$procedimiento->estado" /></td>
-                        <td class="text-right">
+                        <td>
                             @can('gestionar_procedimiento')
-                                <a href="{{ route('procedimientos.show', $procedimiento) }}" class="mr-2 text-xs font-semibold text-primary-strong hover:underline">Gestionar</a>
+                                <a href="{{ route('procedimientos.show', $procedimiento) }}" class="inline-flex flex-col items-start gap-1">
+                                    <x-status-badge :estado="$procedimiento->estado" />
+                                    <span class="text-xs font-semibold text-primary-strong hover:underline">Gestionar</span>
+                                </a>
+                            @else
+                                <x-status-badge :estado="$procedimiento->estado" />
                             @endcan
-                            <x-index.chevron />
+                        </td>
+                        <td class="space-x-2">
+                            @if ($resultadoPublicado && auth()->user()->can('ver_resultado'))
+                                <a href="{{ route('resultados.show', $procedimiento) }}" class="text-xs font-semibold text-primary-strong hover:underline">Ver resultado</a>
+                                <a href="{{ route('resultados.reporte_pdf', $orden) }}" aria-label="Descargar PDF de resultados de la orden {{ $orden->numero }}" class="text-xs font-semibold text-primary-strong hover:underline">Descargar PDF de la orden</a>
+                            @elseif ($puedeProcesarResultados && ! $estadoFinal)
+                                <a href="{{ route('resultados.create', $procedimiento) }}" class="text-xs font-semibold text-primary-strong hover:underline">Procesar</a>
+                            @elseif (auth()->user()->can('ver_resultado'))
+                                <span class="text-xs text-muted dark:text-slate-400">No disponible</span>
+                            @endif
                         </td>
                     </tr>
                 @empty

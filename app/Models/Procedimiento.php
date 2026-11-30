@@ -29,8 +29,15 @@ class Procedimiento extends Model
 
     public function tieneResultadosPublicados(): bool
     {
-        return in_array($this->estado, [\App\Estado::TERMINADO->value, \App\Estado::ENTREGADO->value], true)
-            && $this->resultado()->whereNotNull('resultado')->whereRaw("TRIM(resultado) <> ''")->exists();
+        if (! in_array($this->estado, [\App\Estado::TERMINADO->value, \App\Estado::ENTREGADO->value], true)) {
+            return false;
+        }
+
+        if ($this->relationLoaded('resultado')) {
+            return $this->resultado->contains(fn (Resultado $resultado) => filled($resultado->resultado));
+        }
+
+        return $this->resultado()->whereNotNull('resultado')->whereRaw("TRIM(resultado) <> ''")->exists();
     }
 
     public function bloqueadoPorRips(): bool
