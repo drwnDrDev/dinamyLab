@@ -6,12 +6,14 @@ namespace App\Http\Controllers;
 use App\Models\Persona;
 use App\Models\Pais;
 use App\Models\Municipio;
-use App\TipoDocumento;
 use Illuminate\Http\Request;
 use App\Http\Requests\StorePersonaRequest;
+use App\Http\Requests\UpdatePersonaFieldRequest;
 use App\Http\Requests\UpdatePersonaRequest;
-use App\Models\Eps;
 use App\Models\Procedimiento;
+use App\Models\Telefono;
+use App\Models\TipoAfiliacion;
+use App\Models\TipoDocumento as ModeloTipoDocumento;
 use App\Services\GuardarPersona;
 use App\Services\ControlSede;
 
@@ -100,6 +102,7 @@ class PersonaController extends Controller
      */
     public function show(Persona $persona)
     {
+        $request = request();
         $sede = request()->user()->hasRole('admin')
             ? null
             : ControlSede::autorizarSedeActiva(request());
@@ -122,7 +125,16 @@ class PersonaController extends Controller
 
         \App\Services\RegistrarActividad::registrar('paciente.historia_consultada', $persona, ['origen' => 'personas.show']);
 
-        return view('personas.show',compact('persona','procedimientos'));
+        $puedeEditar = $request->user()->hasRole('admin') || $request->user()->can('editar_persona');
+        $municipios = $puedeEditar ? Municipio::query()->orderBy('municipio')->get(['id', 'municipio', 'departamento']) : collect();
+        $tiposDocumento = $request->user()->hasRole('admin')
+            ? ModeloTipoDocumento::query()->where('es_paciente', true)->orderBy('nombre')->get(['id', 'nombre'])
+            : collect();
+        $tiposAfiliacion = $puedeEditar
+            ? TipoAfiliacion::query()->orderBy('nombre')->get(['codigo', 'nombre'])
+            : collect();
+
+        return view('personas.show', compact('persona', 'procedimientos', 'puedeEditar', 'municipios', 'tiposDocumento', 'tiposAfiliacion'));
     }
 
     /**
@@ -152,6 +164,59 @@ class PersonaController extends Controller
         \App\Services\RegistrarActividad::registrar('paciente.actualizado', $persona, ['campos' => array_keys($validated)]);
 
         return redirect()->route('personas.show', $persona)->with('success', 'Paciente actualizado correctamente.');
+    }
+
+    public function updateField(UpdatePersonaFieldRequest $request, Persona $persona, string $campo)
+    {
+        $valor = $request->validated($campo);
+
+        if (in_array($campo, [
+            'primer_nombre', 'segundo_nombre', 'primer_apellido', 'segundo_apellido',
+            'fecha_nacimiento', 'sexo', 'tipo_documento_id', 'numero_documento',
+        ], true)) {
+            $persona->update([$campo => $valor]);
+        } elseif (in_array($campo, ['municipio_id', 'direccion'], true)) {
+            $direccion = $persona->direccion()->firstOrNew();
+            $direccion->{$campo} = $valor;
+            $direccion->save();
+        } elseif (in_array($campo, ['eps', 'tipo_afiliacion'], true)) {
+            if ($campo === 'tipo_afiliacion' && ! $persona->afiliacionSalud()->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'tipo_afiliacion' => 'Registra la EPS antes de seleccionar el tipo de afiliación.',
+                ]);
+            }
+            $persona->afiliacionSalud()->updateOrCreate([], [$campo => $valor]);
+        } elseif ($campo === 'telefono') {
+            $telefono = $persona->telefonos()->first();
+            if ($valor === null) {
+                $telefono?->delete();
+            } else {
+                $telefono ??= $persona->telefonos()->make();
+                $telefono->numero = $valor;
+                $telefono->save();
+            }
+        }
+
+        \App\Services\RegistrarActividad::registrar('paciente.actualizado', $persona, ['campos' => [$campo]]);
+
+        return redirect()->route('personas.show', $persona)->with('success', 'Información del paciente actualizada.');
+    }
+
+    public function updateTelefono(UpdatePersonaFieldRequest $request, Persona $persona, Telefono $telefono)
+    {
+        abort_unless($persona->telefonos()->whereKey($telefono->id)->exists(), 404);
+        $valor = $request->validated('telefono');
+
+        if ($valor === null) {
+            $telefono->delete();
+        } else {
+            $telefono->numero = $valor;
+            $telefono->save();
+        }
+
+        \App\Services\RegistrarActividad::registrar('paciente.actualizado', $persona, ['campos' => ['telefono']]);
+
+        return redirect()->route('personas.show', $persona)->with('success', 'Teléfono actualizado.');
     }
 
     /**

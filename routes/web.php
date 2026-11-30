@@ -69,9 +69,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/personas/store', [PersonaController::class, 'store'])->name('personas.store');
     });
 
-    Route::middleware('can:editar_persona')->group(function () {
+    Route::middleware('role_or_permission:admin|editar_persona')->group(function () {
         Route::get('/personas/{persona}/edit', [PersonaController::class, 'edit'])->name('personas.edit');
         Route::put('/personas/{persona}', [PersonaController::class, 'update'])->name('personas.update');
+        Route::patch('/personas/{persona}/informacion/{campo}', [PersonaController::class, 'updateField'])
+            ->whereIn('campo', [
+                'primer_nombre', 'segundo_nombre', 'primer_apellido', 'segundo_apellido',
+                'fecha_nacimiento', 'sexo', 'tipo_documento_id', 'numero_documento',
+                'telefono', 'municipio_id', 'direccion', 'eps', 'tipo_afiliacion',
+            ])
+            ->name('personas.campo.update');
+        Route::patch('/personas/{persona}/telefonos/{telefono}', [PersonaController::class, 'updateTelefono'])
+            ->whereNumber('telefono')
+            ->name('personas.telefonos.update');
     });
 
     Route::delete('/personas/{persona}', [PersonaController::class, 'destroy'])

@@ -8,7 +8,7 @@ class TipoAfiliacion extends Model
 {
     protected $fillable = [
         'codigo',
-        'descripcion',
+        'nombre',
         'activo',
 
     ];
@@ -21,6 +21,6 @@ class TipoAfiliacion extends Model
 
     static public function descripcionPorCodigo($codigo)
     {
-        return self::where('codigo', $codigo)->value('descripcion');
+        return self::where('codigo', $codigo)->value('nombre');
     }
 }

@@ -32,7 +32,8 @@ Diseño de referencia: [superpowers/specs/2026-10-30-multitenant-design.md](./su
 Persona registra a pacientes, pagadores y acompañantes. Los formularios capturan identificación y contacto, que luego se relacionan con las órdenes.
 
 - El listado web está paginado (25) y tiene búsqueda y filtros. El listado de la API no tiene el mismo comportamiento.
-- **La edición web está incompleta:** `edit`, `update` y `destroy` de `PersonaController` son métodos vacíos. Existe una actualización por API, pero no completa el flujo web.
+- Desde la ficha se actualizan por separado los nombres, fecha de nacimiento, sexo, teléfonos, dirección, municipio y afiliación mediante rutas `PATCH`. Solo `admin` puede cambiar el tipo o número de documento; el número nuevo debe ser único y cumplir el formato del tipo seleccionado.
+- La historia clínica no se edita desde la ficha: se abre el selector de procedimientos terminados para imprimir o guardar el reporte.
 
 ### 3.2 Cargador de listas
 
@@ -217,7 +218,7 @@ Orden sugerido:
 | Reporte de resultados | Imprimible desde el navegador y descargable en PDF |
 | Búsqueda y paginación | En todos los listados web principales |
 | Aislamiento de clientes | Una instancia y una BD por cliente |
-| Edición web de personas | Incompleta (métodos vacíos) |
+| Edición web de personas | Campos individuales editables desde la ficha; cambios de identificación reservados a `admin` |
 | Importación de listas | Selección asistida, no creación masiva |
 | Facturas | Creación bloqueada por `dd()` |
 | Email / notificaciones | Pendiente |

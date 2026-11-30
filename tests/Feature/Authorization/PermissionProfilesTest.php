@@ -118,7 +118,10 @@ class PermissionProfilesTest extends TestCase
         $examen = Examen::factory()->create();
         $orden = $this->crearOrden(Persona::factory()->create(), $this->sede, $this->agente);
         $procedimiento = $this->crearProcedimiento($orden, $examen, $this->sede);
-        $procedimiento->update(['estado' => Estado::TERMINADO->value]);
+        $procedimiento->update([
+            'empleado_id' => $this->prestador->empleado->id,
+            'estado' => Estado::TERMINADO->value,
+        ]);
         $parametro = Parametro::create([
             'nombre' => 'Hemoglobina',
             'slug' => 'hemoglobina-agente',
@@ -692,15 +695,18 @@ class PermissionProfilesTest extends TestCase
         $vacio->update(['estado' => Estado::TERMINADO->value]);
 
         $this->actingAs($this->agente)->withSession(['sede' => $this->sede]);
-        foreach ([route('personas.show', $persona), route('ordenes.show', $orden)] as $ruta) {
-            $this->get($ruta)->assertOk()
-                ->assertDontSee('Examenes en Proceso')
-                ->assertDontSee('href="'.route('resultados.create', $pendiente).'"', false)
-                ->assertDontSee(route('resultados.show', $pendiente), false)
-                ->assertDontSee(route('procedimientos.show', $pendiente), false)
-                ->assertDontSee(route('resultados.show', $vacio), false)
-                ->assertSee(route('resultados.show', $publicado), false);
-        }
+        $this->get(route('personas.show', $persona))->assertOk()
+            ->assertDontSee('Examenes en Proceso')
+            ->assertDontSee('href="'.route('resultados.create', $pendiente).'"', false)
+            ->assertDontSee(route('resultados.show', $pendiente), false)
+            ->assertDontSee(route('procedimientos.show', $pendiente), false)
+            ->assertDontSee(route('resultados.show', $vacio), false)
+            ->assertDontSee(route('resultados.show', $publicado), false)
+            ->assertSee(route('resultados.historia', $persona), false);
+        $this->get(route('ordenes.show', $orden))->assertOk()
+            ->assertDontSee(route('resultados.show', $pendiente), false)
+            ->assertDontSee(route('resultados.show', $vacio), false)
+            ->assertSee(route('resultados.show', $publicado), false);
         $this->get(route('ordenes.show', $orden))
             ->assertSee('Ver resultado')
             ->assertSee('Descargar PDF de la orden');
