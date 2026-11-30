@@ -90,6 +90,18 @@ class FechasReporteResultadosTest extends TestCase
         return $procedimiento;
     }
 
+    public function test_el_formulario_inicia_la_fecha_de_atencion_con_la_creacion_de_la_orden(): void
+    {
+        $procedimiento = $this->procedimiento();
+        $this->orden->forceFill([
+            'created_at' => Carbon::parse('2026-11-27 08:15:00'),
+        ])->saveQuietly();
+
+        $this->get(route('resultados.create', $procedimiento))
+            ->assertOk()
+            ->assertSee('value="2026-11-27T08:15"', false);
+    }
+
     public function test_el_formulario_respeta_la_fecha_ingresada_al_guardar_el_resultado(): void
     {
         $procedimiento = $this->procedimiento();
