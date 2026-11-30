@@ -179,12 +179,12 @@ it('permite al prestador cambiar manualmente el estado de un procedimiento', fun
 
     $this->actingAs($this->user)
         ->patch(route('procedimientos.observaciones', $procedimiento), [
-            'estado' => Estado::ANULADO->value,
-            'observacion' => 'Procedimiento cancelado por el profesional',
+            'estado' => Estado::TERMINADO->value,
+            'observacion' => 'Procedimiento terminado por el profesional',
         ])
         ->assertRedirect(route('procedimientos.show', $procedimiento));
 
-    expect($procedimiento->fresh()->estado)->toBe(Estado::ANULADO->value)
+    expect($procedimiento->fresh()->estado)->toBe(Estado::TERMINADO->value)
         ->and($orden->fresh()->terminada)->not->toBeNull();
 });
 
