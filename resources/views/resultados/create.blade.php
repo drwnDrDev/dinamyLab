@@ -5,6 +5,7 @@
     <x-slot name="header">
     </x-slot>
 <x-canva>
+        <div class="mb-4"><x-solicitar-anulacion :procedimiento="$procedimiento" /></div>
         
   <form action="{{ route('resultados.store', $procedimiento) }}" method="POST">
         <section class="grid grid-cols-2 py-2 border-t-[0.2px] border-b-[0.2px] border-borders w-full">
@@ -35,7 +36,14 @@
 
         <div class="mb-4 text-end w-1/2">
             <label class="font-normal" for="fecha_procedimiento">Fecha de atención: </label>
-            <input type="datetime-local" name="fecha_procedimiento" id="fecha_procedimiento" class="w-full border border-gray-300 rounded-md p-2" value="{{ $procedimiento->created_at->format('Y-m-d\TH:i') }}" valor="{{$procedimiento->orden->created_at->format('d-m-Y HH:MM')}}" >
+            <input type="datetime-local" name="fecha_procedimiento" id="fecha_procedimiento" class="w-full border border-gray-300 rounded-md p-2" value="{{ old('fecha_procedimiento') }}">
+            <p class="mt-1 text-sm text-gray-500">Si la deja vacía, se usará la fecha y hora al guardar el resultado. La fecha quedará fija después de guardar.</p>
+            @error('fecha_procedimiento')
+                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+            @enderror
+            @error('resultados')
+                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+            @enderror
         </div>
 
         <h1 class="text-2xl font-bold text-center mb-4 uppercase">{{$procedimiento->examen->nombre}}</h1>

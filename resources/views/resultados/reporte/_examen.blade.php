@@ -16,8 +16,7 @@
                 @if ($bloque['continuacion'])<span class="continuacion"> (continuación)</span>@endif
             </td>
             <td class="titulo-meta">
-                @if ($bloque['mostrar_orden'])Orden {{ $examen['orden_numero'] }} · @endif
-                Validado {{ $examen['fecha_validacion'] }}
+                @if ($bloque['mostrar_orden'])Orden {{ $examen['orden_numero'] }}@endif
             </td>
         </tr>
     </table>

@@ -12,8 +12,8 @@
     "file": "assets/catalogs-C6bF7x9m.js",
     "name": "catalogs"
   },
-  "_client-DCM6oUEP.js": {
-    "file": "assets/client-DCM6oUEP.js",
+  "_client-BGo4fmxv.js": {
+    "file": "assets/client-BGo4fmxv.js",
     "name": "client",
     "imports": [
       "_index-C2KC86Ta.js"
@@ -36,7 +36,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-BYvZUFLK.css",
+    "file": "assets/app-BS-hwfBM.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -49,14 +49,14 @@
     "src": "resources/css/rips-cargador.png"
   },
   "resources/js/ExamenDetail.jsx": {
-    "file": "assets/ExamenDetail-DytvQncX.js",
+    "file": "assets/ExamenDetail-CAzpd495.js",
     "name": "ExamenDetail",
     "src": "resources/js/ExamenDetail.jsx",
     "isEntry": true,
     "imports": [
       "_toast-DvDXgkkU.js",
       "_index-C2KC86Ta.js",
-      "_client-DCM6oUEP.js"
+      "_client-BGo4fmxv.js"
     ]
   },
   "resources/js/app.js": {
@@ -66,33 +66,33 @@
     "isEntry": true
   },
   "resources/js/app.jsx": {
-    "file": "assets/app-D0C4TN1f.js",
+    "file": "assets/app-BxpWgsZ2.js",
     "name": "app",
     "src": "resources/js/app.jsx",
     "isEntry": true,
     "imports": [
       "_index-C2KC86Ta.js",
-      "_client-DCM6oUEP.js",
+      "_client-BGo4fmxv.js",
       "_useAxiosAuth-Cs9bHSPK.js",
       "_catalogs-C6bF7x9m.js",
       "_toast-DvDXgkkU.js",
       "resources/js/components/guest/Typewriter.jsx"
     ],
     "css": [
-      "assets/app-BYvZUFLK.css"
+      "assets/app-BS-hwfBM.css"
     ],
     "assets": [
       "assets/rips-cargador-DoL-Xzn1.png"
     ]
   },
   "resources/js/appOrden.jsx": {
-    "file": "assets/appOrden-BQd0udwN.js",
+    "file": "assets/appOrden-CBp6Musn.js",
     "name": "appOrden",
     "src": "resources/js/appOrden.jsx",
     "isEntry": true,
     "imports": [
       "_index-C2KC86Ta.js",
-      "_client-DCM6oUEP.js",
+      "_client-BGo4fmxv.js",
       "_FormPersona-VvgBJMd_.js",
       "_toast-DvDXgkkU.js",
       "_catalogs-C6bF7x9m.js",
@@ -100,13 +100,13 @@
     ]
   },
   "resources/js/appPersona.jsx": {
-    "file": "assets/appPersona-CmtHPk_Q.js",
+    "file": "assets/appPersona-DR0sSxCe.js",
     "name": "appPersona",
     "src": "resources/js/appPersona.jsx",
     "isEntry": true,
     "imports": [
       "_index-C2KC86Ta.js",
-      "_client-DCM6oUEP.js",
+      "_client-BGo4fmxv.js",
       "_FormPersona-VvgBJMd_.js",
       "_catalogs-C6bF7x9m.js",
       "_toast-DvDXgkkU.js"
@@ -122,13 +122,13 @@
     ]
   },
   "resources/js/convenioCreate.jsx": {
-    "file": "assets/convenioCreate-BhvwYxeI.js",
+    "file": "assets/convenioCreate-DtKUcfLT.js",
     "name": "convenioCreate",
     "src": "resources/js/convenioCreate.jsx",
     "isEntry": true,
     "imports": [
       "_index-C2KC86Ta.js",
-      "_client-DCM6oUEP.js",
+      "_client-BGo4fmxv.js",
       "_catalogs-C6bF7x9m.js"
     ]
   }

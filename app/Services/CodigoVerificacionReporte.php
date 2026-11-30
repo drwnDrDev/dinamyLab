@@ -6,7 +6,8 @@ class CodigoVerificacionReporte
 {
     /**
      * Calcula un código estable a partir del contenido clínico del reporte.
-     * No incluye la fecha de emisión ni las imágenes, para que pueda recalcularse.
+     * Usa la fecha clínica fija de cada procedimiento; no incluye fechas de
+     * descarga o reimpresión ni las imágenes, para que pueda recalcularse.
      */
     public function generar(array $reporte): string
     {
