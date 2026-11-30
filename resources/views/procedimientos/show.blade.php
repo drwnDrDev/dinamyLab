@@ -64,7 +64,7 @@
             </p>
         </section>
 
-        @can('gestionar_procedimiento')
+        @can('ver_procedimiento')
             @if (! $procedimiento->bloqueadoPorRips() && ($procedimiento->estado !== \App\Estado::ANULADO->value || auth()->user()->hasRole('admin')))
                 <form action="{{ route('procedimientos.observaciones', $procedimiento) }}" method="POST" class="my-4 flex flex-wrap items-end gap-3 rounded-lg border border-borders p-4">
                     @csrf
@@ -72,8 +72,12 @@
                     <label class="min-w-52 flex-1 text-sm font-medium">
                         Cambiar estado
                         <select name="estado" required class="mt-1 w-full rounded-md border border-borders px-3 py-2">
+                            @unless (auth()->user()->can('gestionar_procedimiento') || in_array($procedimiento->estado, [\App\Estado::PENDIENTE->value, \App\Estado::MUESTRA->value, \App\Estado::ENTREGADO->value], true))
+                                <option value="" selected disabled>Selecciona un estado permitido</option>
+                            @endunless
                             @foreach (\App\Estado::cases() as $estado)
                                 @continue($estado === \App\Estado::ANULADO && ! auth()->user()->hasRole('admin'))
+                                @continue(! auth()->user()->can('gestionar_procedimiento') && ! in_array($estado->value, [\App\Estado::PENDIENTE->value, \App\Estado::MUESTRA->value, \App\Estado::ENTREGADO->value], true))
                                 <option value="{{ $estado->value }}" @selected($procedimiento->estado === $estado->value)>{{ ucfirst($estado->nombre()) }}</option>
                             @endforeach
                         </select>
@@ -110,7 +114,7 @@
             </section>
         @endif
 
-        @can('eliminar_procedimiento')
+        @if (auth()->user()->hasRole('admin'))
             @unless ($procedimiento->bloqueadoPorRips())
                 <form action="{{ route('procedimientos.destroy', $procedimiento) }}" method="POST" class="my-3" onsubmit="return confirm('¿Eliminar este procedimiento?');">
                     @csrf
@@ -118,7 +122,7 @@
                     <button type="submit" class="text-sm font-semibold text-red-700 underline">Eliminar procedimiento</button>
                 </form>
             @endunless
-        @endcan
+        @endif
 
         @if ($navegacion['anterior'] || $navegacion['siguiente'])
             <nav class="my-4 flex flex-wrap items-center justify-between gap-3" aria-label="Navegar por los exámenes de la orden">

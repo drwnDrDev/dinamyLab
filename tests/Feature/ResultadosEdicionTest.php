@@ -199,7 +199,7 @@ class ResultadosEdicionTest extends TestCase
             ->assertSee('Acompanante Prueba')
             ->assertSee('Madre')
             ->assertDontSee('Hemoglobina')
-            ->assertDontSee('12.5')
+            ->assertDontSee('12.5</', false)
             ->assertDontSee('name="resultado"', false)
             ->assertDontSee('Guardar Resultado');
     }

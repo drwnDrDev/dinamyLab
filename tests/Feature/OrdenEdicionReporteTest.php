@@ -173,7 +173,7 @@ it('cuenta los procedimientos anulados como finalizados en el progreso de la ord
         ->assertSee('1 de 1 listos');
 });
 
-it('permite al prestador cambiar manualmente el estado de un procedimiento', function () {
+it('reserva al administrador la anulacion manual de un procedimiento', function () {
     $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), Estado::PROCESO->value);
     $procedimiento = $orden->procedimientos()->firstOrFail();
 
@@ -181,6 +181,17 @@ it('permite al prestador cambiar manualmente el estado de un procedimiento', fun
         ->patch(route('procedimientos.observaciones', $procedimiento), [
             'estado' => Estado::ANULADO->value,
             'observacion' => 'Procedimiento cancelado por el profesional',
+        ])
+        ->assertForbidden();
+
+    expect($procedimiento->fresh()->estado)->toBe(Estado::PROCESO->value);
+
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+    $this->actingAs($admin)
+        ->patch(route('procedimientos.observaciones', $procedimiento), [
+            'estado' => Estado::ANULADO->value,
+            'observacion' => 'Anulacion aprobada por administracion',
         ])
         ->assertRedirect(route('procedimientos.show', $procedimiento));
 
@@ -248,7 +259,10 @@ it('crea una copia CO con los procedimientos pendientes y bloquea los exportados
         'estado' => Estado::ANULADO->value,
         'observacion' => 'Cambio posterior a exportación',
     ])->assertStatus(409);
-    $this->delete(route('procedimientos.destroy', $entregado))->assertStatus(409);
+    $this->delete(route('procedimientos.destroy', $entregado))->assertForbidden();
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+    $this->actingAs($admin)->delete(route('procedimientos.destroy', $entregado))->assertStatus(409);
     $this->patch(route('procedimientos.observaciones', $anulado), [
         'estado' => Estado::PROCESO->value,
         'observacion' => 'Reactivar después de exportación',

@@ -338,7 +338,7 @@ class PermissionProfilesTest extends TestCase
         ]);
     }
 
-    public function test_prestador_puede_eliminar_procedimientos_de_su_sede_y_no_de_otra(): void
+    public function test_solo_admin_puede_eliminar_procedimientos_por_web_y_api(): void
     {
         $paciente = Persona::factory()->create();
         $examen = Examen::factory()->create();
@@ -349,12 +349,16 @@ class PermissionProfilesTest extends TestCase
         $ajeno = $this->crearOrden($paciente, $otraSede, $this->prestador);
         $procedimientoAjeno = $this->crearProcedimiento($ajeno, $examen, $otraSede);
 
+        $this->assertFalse($this->prestador->can('eliminar_procedimiento'));
+
         $this->actingAs($this->prestador, 'sanctum')
             ->withSession(['sede' => $this->sede])
             ->deleteJson("/api/procedimientos/{$procedimientoPropio->id}")
-            ->assertOk();
-
-        $this->assertSoftDeleted('procedimientos', ['id' => $procedimientoPropio->id]);
+            ->assertForbidden();
+        $this->actingAs($this->prestador)
+            ->withSession(['sede' => $this->sede])
+            ->delete(route('procedimientos.destroy', $procedimientoPropio))
+            ->assertForbidden();
 
         $this->actingAs($this->prestador, 'sanctum')
             ->withSession(['sede' => $this->sede])
@@ -365,6 +369,19 @@ class PermissionProfilesTest extends TestCase
             'id' => $procedimientoAjeno->id,
             'deleted_at' => null,
         ]);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->withSession(['sede' => $this->sede])
+            ->deleteJson("/api/procedimientos/{$procedimientoPropio->id}")
+            ->assertOk();
+        $this->assertSoftDeleted('procedimientos', ['id' => $procedimientoPropio->id]);
+
+        $procedimientoWeb = $this->crearProcedimiento($propio, $examen, $this->sede);
+        $this->actingAs($this->admin)
+            ->withSession(['sede' => $this->sede])
+            ->delete(route('procedimientos.destroy', $procedimientoWeb))
+            ->assertRedirect(route('procedimientos'));
+        $this->assertSoftDeleted('procedimientos', ['id' => $procedimientoWeb->id]);
     }
 
     public function test_prestador_puede_editar_estado_del_procedimiento_y_guardar_observacion(): void
@@ -389,6 +406,50 @@ class PermissionProfilesTest extends TestCase
             'observable_type' => Procedimiento::class,
             'observacion' => 'Se requiere repetir la toma.',
         ]);
+    }
+
+    public function test_usuarios_con_solo_permiso_de_ver_pueden_usar_estados_basicos(): void
+    {
+        $procedimiento = $this->crearProcedimiento(
+            $this->crearOrden(Persona::factory()->create(), $this->sede, $this->prestador),
+            Examen::factory()->create(),
+            $this->sede
+        );
+        $lector = User::factory()->create(['email_verified_at' => now()]);
+        $lector->givePermissionTo('ver_procedimiento');
+        $this->assertFalse($lector->can('gestionar_procedimiento'));
+        $empleado = Empleado::factory()->create([
+            'user_id' => $lector->id,
+            'empresa_id' => $this->sede->empresa_id,
+        ]);
+        $empleado->sedes()->attach($this->sede);
+        $this->actingAs($lector)->withSession(['sede' => $this->sede]);
+
+        foreach ([
+            Estado::PENDIENTE->value,
+            Estado::MUESTRA->value,
+            Estado::ENTREGADO->value,
+        ] as $estado) {
+            $this->patch(route('procedimientos.observaciones', $procedimiento), [
+                'estado' => $estado,
+                'observacion' => 'Actualización de estado',
+            ])->assertRedirect(route('procedimientos.show', $procedimiento));
+            $this->assertSame($estado, $procedimiento->fresh()->estado);
+        }
+
+        $this->patch(route('procedimientos.observaciones', $procedimiento), [
+            'estado' => Estado::PROCESO->value,
+            'observacion' => 'Cambio que requiere gestión',
+        ])->assertForbidden();
+
+        $this->get(route('procedimientos.show', $procedimiento))
+            ->assertOk()
+            ->assertSee('value="'.Estado::PENDIENTE->value.'"', false)
+            ->assertSee('value="'.Estado::MUESTRA->value.'"', false)
+            ->assertSee('value="'.Estado::ENTREGADO->value.'"', false)
+            ->assertDontSee('value="'.Estado::PROCESO->value.'"', false)
+            ->assertDontSee('value="'.Estado::ANULADO->value.'"', false)
+            ->assertDontSee('Eliminar procedimiento');
     }
 
     public function test_admin_puede_acceder_a_configuracion_y_usuario_sin_perfil_clinico_es_rechazado(): void

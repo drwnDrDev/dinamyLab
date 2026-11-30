@@ -66,7 +66,7 @@ class RolesYPermisosSeeder extends Seeder
             'ver_resultado',
             'ver_persona', 'crear_persona', 'editar_persona', 'eliminar_persona',
             'ver_orden', 'crear_orden', 'editar_orden', 'eliminar_orden',
-            'ver_procedimiento', 'gestionar_procedimiento', 'eliminar_procedimiento',
+            'ver_procedimiento', 'gestionar_procedimiento',
             'registrar_resultado', 'editar_resultado',
             'ver_examen', 'editar_descripcion_examen',
             'ver_reportes',

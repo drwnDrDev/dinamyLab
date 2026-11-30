@@ -135,6 +135,7 @@ class ProcedimientoController extends Controller
      */
     public function destroy(Procedimiento $procedimiento)
     {
+        abort_unless(request()->user()->hasRole('admin'), 403);
         ControlSede::autorizarProcedimiento(request(), $procedimiento);
         abort_if($procedimiento->bloqueadoPorRips(), 409, 'No se puede eliminar un procedimiento exportado a RIPS.');
         $procedimiento->delete();
@@ -196,14 +197,31 @@ class ProcedimientoController extends Controller
     {
         ControlSede::autorizarProcedimiento($request, $procedimiento);
         abort_if($procedimiento->bloqueadoPorRips(), 409, 'No se puede cambiar el estado de un procedimiento exportado a RIPS.');
+        $estadosSinPermisoGestion = [
+            \App\Estado::PENDIENTE->value,
+            \App\Estado::MUESTRA->value,
+            \App\Estado::ENTREGADO->value,
+        ];
         $validated = $request->validate([
             'observacion' => 'required|string|max:255',
             'estado' => ['required', \Illuminate\Validation\Rule::enum(\App\Estado::class)],
         ]);
-        $procedimiento = DB::transaction(function () use ($request, $procedimiento, $validated) {
+        abort_unless(
+            $request->user()->can('gestionar_procedimiento')
+                || in_array($validated['estado'], $estadosSinPermisoGestion, true),
+            403,
+            'No tienes permiso para cambiar el procedimiento a ese estado.'
+        );
+        $procedimiento = DB::transaction(function () use ($request, $procedimiento, $validated, $estadosSinPermisoGestion) {
             $procedimiento = Procedimiento::whereKey($procedimiento->id)->lockForUpdate()->firstOrFail();
             ControlSede::autorizarProcedimiento($request, $procedimiento);
             abort_if($procedimiento->bloqueadoPorRips(), 409, 'No se puede cambiar el estado de un procedimiento exportado a RIPS.');
+            abort_unless(
+                $request->user()->can('gestionar_procedimiento')
+                    || in_array($validated['estado'], $estadosSinPermisoGestion, true),
+                403,
+                'No tienes permiso para cambiar el procedimiento a ese estado.'
+            );
             abort_if(! $request->user()->hasRole('admin')
                 && ($validated['estado'] === \App\Estado::ANULADO->value || $procedimiento->estado === \App\Estado::ANULADO->value),
                 403, 'La anulación de un examen debe ser revisada por administración.');

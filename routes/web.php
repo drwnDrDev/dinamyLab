@@ -104,7 +104,7 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::patch('/procedimientos/{procedimiento}/estado', [ProcedimientoController::class, 'observaciones'])
-        ->middleware('can:gestionar_procedimiento')
+        ->middleware('can:ver_procedimiento')
         ->name('procedimientos.observaciones');
 
     Route::middleware(['can:ver_procedimiento', 'can:gestionar_procedimiento'])->group(function () {
@@ -115,7 +115,7 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::delete('/procedimientos/{procedimiento}', [ProcedimientoController::class, 'destroy'])
-        ->middleware('can:eliminar_procedimiento')
+        ->middleware('role:admin')
         ->name('procedimientos.destroy');
 
     Route::middleware('can:ver_resultado')->group(function () {
