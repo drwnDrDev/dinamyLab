@@ -200,10 +200,13 @@ it('reserva al administrador la anulacion manual de un procedimiento', function 
 });
 
 it('crea una copia CO con los procedimientos pendientes y bloquea los exportados a RIPS', function () {
+    $this->actingAs($this->user);
     $examen = Examen::factory()->create();
     $orden = crearOrdenParaEdicion($this, $examen, Estado::TERMINADO->value);
     $terminado = $orden->procedimientos()->firstOrFail();
+    $terminado->update(['empleado_id' => $this->user->empleado->id]);
     $entregado = $orden->procedimientos()->create([
+        'empleado_id' => $this->user->empleado->id,
         'examen_id' => Examen::factory()->create()->id,
         'fecha' => now(),
         'sede_id' => $this->sede->id,
@@ -249,10 +252,18 @@ it('crea una copia CO con los procedimientos pendientes y bloquea los exportados
         ->and($entregado->fresh()->rips_procesado_at)->not->toBeNull()
         ->and($anulado->fresh()->rips_procesado_at)->not->toBeNull();
 
+    $envioId = $terminado->fresh()->rips_envio_id;
+    expect($envioId)->not->toBeNull()
+        ->and($terminado->fresh()->ripsEnvio->numero_factura)->toBe($response->json('numFactura'))
+        ->and($entregado->fresh()->rips_envio_id)->toBe($envioId)
+        ->and($anulado->fresh()->rips_envio_id)->toBe($envioId)
+        ->and($pendiente->fresh()->rips_envio_id)->toBeNull();
+
     $copia = Orden::where('orden_origen_id', $orden->id)->firstOrFail();
     expect($copia->numero)->toBe('CO-'.$orden->numero)
         ->and($copia->procedimientos)->toHaveCount(1)
         ->and($copia->procedimientos->first()->estado)->toBe(Estado::PROCESO->value)
+        ->and($copia->procedimientos->first()->rips_envio_id)->toBeNull()
         ->and($copia->procedimientos->first()->examen_id)->toBe($pendiente->examen_id);
 
     $this->patch(route('procedimientos.observaciones', $terminado), [

@@ -248,17 +248,23 @@ class ProcedimientoController extends Controller
 
 public function json_rips(Request $request)
 {
+    if (is_string($request->input('numero_factura'))) {
+        $request->merge(['numero_factura' => strtoupper(trim($request->input('numero_factura')))]);
+    }
     $validated = $request->validate([
         'sede_id' => ['required', 'integer', 'exists:sedes,id'],
         'fecha_inicio' => ['nullable', 'date'],
         'fecha_fin' => ['nullable', 'date', 'after_or_equal:fecha_inicio'],
+        'numero_factura' => ['nullable', 'string', 'max:20', 'regex:/\A[A-Z0-9]+\z/'],
+    ], [
+        'numero_factura.regex' => 'El número de factura solo puede contener letras y números, sin espacios.',
     ]);
     $sede = Sede::findOrFail($validated['sede_id']);
     ControlSede::autorizarEleccion($request, $sede);
 
     $fechaInicio = Carbon::parse($validated['fecha_inicio'] ?? now()->startOfMonth())->startOfDay();
     $fechaFin = Carbon::parse($validated['fecha_fin'] ?? now()->endOfMonth())->endOfDay();
-    [$procedimientos, $json] = DB::transaction(function () use ($sede, $fechaInicio, $fechaFin) {
+    [$procedimientos, $json, $envio] = DB::transaction(function () use ($request, $validated, $sede, $fechaInicio, $fechaFin) {
         $procedimientosProcesados = Procedimiento::query()
             ->with([
                 'orden.paciente.tipo_documento',
@@ -284,6 +290,12 @@ public function json_rips(Request $request)
             \App\Estado::ENTREGADO->value,
         ])->values();
 
+        if ($procedimientosParaEnvio->isEmpty()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'fecha_inicio' => 'No hay procedimientos terminados o entregados pendientes de exportar en esta sede y período.',
+            ]);
+        }
+
         $nitObligado = trim((string) ($sede->empresa?->nit ?? ''));
         if ($nitObligado === '') {
             throw \Illuminate\Validation\ValidationException::withMessages([
@@ -300,8 +312,15 @@ public function json_rips(Request $request)
             }
         }
 
+        $envio = app(\App\Services\RegistrarEnvioRips::class)->registrar([
+            'sede_id' => $sede->id,
+            'user_id' => $request->user()->id,
+            'fecha_inicio' => $fechaInicio->toDateString(),
+            'fecha_fin' => $fechaFin->toDateString(),
+        ], $validated['numero_factura'] ?? null);
+
         Procedimiento::query()->whereKey($procedimientosProcesados->modelKeys())
-            ->update(['rips_procesado_at' => now()]);
+            ->update(['rips_procesado_at' => now(), 'rips_envio_id' => $envio->id]);
 
         $procedimientos = $procedimientosParaEnvio
             ->groupBy('orden.paciente_id')
@@ -352,7 +371,7 @@ public function json_rips(Request $request)
 
         $json = json_encode([
             'numDocumentoIdObligado' => explode('-', $nitObligado, 2)[0],
-            'numFactura' => null,
+            'numFactura' => $envio->numero_factura,
             'tipoNota' => 'RS',
             'numNota' => date('Ym'),
             'usuarios' => $procedimientos,
@@ -406,6 +425,7 @@ public function json_rips(Request $request)
             $pendientes->each(function (Procedimiento $procedimiento) use ($copia) {
                 $copiaProcedimiento = $procedimiento->replicate([
                     'rips_procesado_at',
+                    'rips_envio_id',
                     'resultados_pdf_descargado_at',
                     'prioridad_muestra',
                 ]);
@@ -414,11 +434,13 @@ public function json_rips(Request $request)
             });
         });
 
-        return [$procedimientos, $json];
+        return [$procedimientos, $json, $envio];
     });
-    $fileName = 'rips_'.date('YmdHis').'.json';
+    $fileName = 'rips_'.$envio->numero_factura.'.json';
 
     \App\Services\RegistrarActividad::registrar('rips.descargados', $sede, [
+        'rips_envio_id' => $envio->id,
+        'numero_factura' => $envio->numero_factura,
         'fecha_inicio' => $fechaInicio->toDateString(),
         'fecha_fin' => $fechaFin->toDateString(),
         'cantidad_usuarios' => $procedimientos->count(),

@@ -127,6 +127,10 @@ class Procedimiento extends Model
     {
         return $this->belongsTo(Factura::class);
     }
+    public function ripsEnvio()
+    {
+        return $this->belongsTo(RipsEnvio::class);
+    }
     public function finalidad()
     {
         return $this->belongsTo(Finalidad::class, 'codigo_finalidad', 'codigo');
