@@ -73,6 +73,12 @@ En RIPS, el campo **Número de factura** puede dejarse vacío: al generar el arc
 
 Cada envío queda registrado en `rips_envios`, vinculado con sus procedimientos, usuario, sede y período. El JSON y el nombre del archivo incluyen el mismo número. Los envíos sin procedimientos exportables se rechazan. El número, el registro y los bloqueos se guardan en una sola transacción: si falla la generación, se revierten. Para habilitar esta función en otra instalación, ejecutar `php artisan migrate`. Los envíos anteriores usaban `numFactura: null` y no tenían registro de numeración; no se les asignan números retroactivamente.
 
+La gestión del **Código Único de Validación (CUV)** tiene su propia sección en **Reportes → CUV, facturas y RIPS** (`/reportes/cuv`). El listado permite buscar por número de factura o CUV y filtrar registros con CUV o pendientes. Cada fila abre un detalle con el código completo, la factura, sede y empresa, el período y responsable del envío RIPS y sus procedimientos, con paginación. Esta información se concentra en esa sección; las vistas de órdenes, procedimientos y resultados conservan su contenido clínico.
+
+En el detalle de una factura pendiente, **Registrar CUV de esta factura** permite pegar el JSON de respuesta recibido del Ministerio. Se comprueba que `NumFactura` corresponda al detalle abierto, se exige `ResultState: true` y un `CodigoUnicoValidacion` de 96 caracteres hexadecimales, conforme al [manual de consumo de la API FEV-RIPS](https://www.minsalud.gov.co/sites/rid/Lists/BibliotecaDigital/RIDE/DE/OT/manual-consumo-api-docker-fev-rips.pdf). Al guardarlo se vuelve al mismo detalle. DinamyLAB genera el archivo RIPS; la transmisión y validación ante el Ministerio se realizan por fuera de esta aplicación.
+
+El CUV se registra una vez en el envío, con fecha y usuario, y todos sus procedimientos enviados mantienen la asociación mediante esa relación. Los procedimientos pendientes y anulados quedan sin CUV: los anulados conservan su bloqueo de exportación, pero no figuran como enviados. Reimportar la misma respuesta conserva el registro original; otro CUV no puede sobrescribirlo ni reutilizarse en otra factura. Los usuarios con `ver_reportes` pueden registrar y consultar CUV de su sede activa; administración tiene alcance global. Solo se guardan los datos del CUV y una auditoría con identificadores y cantidades, no el contenido completo de la respuesta.
+
 ## 5. Entorno de desarrollo
 
 La guía completa está en [ENTORNO_DOCKER_WSL.md](./ENTORNO_DOCKER_WSL.md). En resumen:

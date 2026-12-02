@@ -21,6 +21,7 @@ class EventoActividad extends Model
         'paciente.historia_consultada' => 'Acceso a ficha / historia clínica del paciente',
         'rips.reporte_consultado' => 'Consulta del reporte RIPS',
         'rips.descargados' => 'Generación y descarga de RIPS',
+        'rips.cuv_registrado' => 'Registro del CUV de un envío RIPS',
         'orden.creada' => 'Creación de orden',
         'resultado.creado' => 'Creación de resultado',
         'resultado.actualizado' => 'Actualización de resultados',

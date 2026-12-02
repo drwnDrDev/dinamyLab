@@ -131,6 +131,11 @@ class Procedimiento extends Model
     {
         return $this->belongsTo(RipsEnvio::class);
     }
+
+    public function getCuvAttribute(): ?string
+    {
+        return $this->ripsEnvio?->cuv;
+    }
     public function finalidad()
     {
         return $this->belongsTo(Finalidad::class, 'codigo_finalidad', 'codigo');

@@ -256,7 +256,7 @@ it('crea una copia CO con los procedimientos pendientes y bloquea los exportados
     expect($envioId)->not->toBeNull()
         ->and($terminado->fresh()->ripsEnvio->numero_factura)->toBe($response->json('numFactura'))
         ->and($entregado->fresh()->rips_envio_id)->toBe($envioId)
-        ->and($anulado->fresh()->rips_envio_id)->toBe($envioId)
+        ->and($anulado->fresh()->rips_envio_id)->toBeNull()
         ->and($pendiente->fresh()->rips_envio_id)->toBeNull();
 
     $copia = Orden::where('orden_origen_id', $orden->id)->firstOrFail();

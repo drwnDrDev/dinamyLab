@@ -7,6 +7,9 @@
         {{ 'Reportes médicos' }}
     </h2>
 </x-slot>
+<nav class="mx-auto flex max-w-7xl justify-end px-4 pt-4" aria-label="Secciones de reportes">
+    <a href="{{ route('reportes.cuv.index') }}" class="btn btn-secondary">CUV, facturas y RIPS →</a>
+</nav>
 <div class="max-w-7xl mx-auto flex items-center justify-between py-4">
 
 <div class="w-full md:w-1/2 grid sm:grid-cols-2 justify-center p-3 mx-auto bg-white rounded-lg border border-gray-200 shadow-md print:hidden">

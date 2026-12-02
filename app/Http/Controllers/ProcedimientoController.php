@@ -320,7 +320,9 @@ public function json_rips(Request $request)
         ], $validated['numero_factura'] ?? null);
 
         Procedimiento::query()->whereKey($procedimientosProcesados->modelKeys())
-            ->update(['rips_procesado_at' => now(), 'rips_envio_id' => $envio->id]);
+            ->update(['rips_procesado_at' => now()]);
+        Procedimiento::query()->whereKey($procedimientosParaEnvio->modelKeys())
+            ->update(['rips_envio_id' => $envio->id]);
 
         $procedimientos = $procedimientosParaEnvio
             ->groupBy('orden.paciente_id')

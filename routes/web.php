@@ -202,6 +202,15 @@ Route::middleware('auth')->group(function () {
         ->middleware(['verified', 'can:ver_reportes'])
         ->name('descargar.rips');
 
+    Route::post('reportes/rips/cuv', [\App\Http\Controllers\RipsCuvController::class, 'store'])
+        ->middleware(['verified', 'can:ver_reportes'])
+        ->name('rips.cuv.store');
+
+    Route::middleware(['verified', 'can:ver_reportes'])->prefix('reportes/cuv')->name('reportes.cuv.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\RipsCuvController::class, 'index'])->name('index');
+        Route::get('/{envio}', [\App\Http\Controllers\RipsCuvController::class, 'show'])->whereNumber('envio')->name('show');
+    });
+
     Route::middleware('can:ver_facturas')->group(function () {
         Route::get('/facturas', [FacturaController::class, 'index'])->name('facturas');
         Route::get('/facturas/{factura}', [FacturaController::class, 'show'])->name('facturas.show');
