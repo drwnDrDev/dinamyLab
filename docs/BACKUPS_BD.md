@@ -34,6 +34,31 @@ disponible. Cada copia contiene toda la BD de esa instancia. En Docker solo se
 ejecutan tareas mientras Docker y los servicios estén encendidos; no se recuperan
 automáticamente las ejecuciones perdidas mientras el equipo estaba apagado.
 
+## Administración desde la aplicación
+
+El rol `admin` dispone de **Copias de seguridad** en su perfil, en el menú lateral
+y en Administración → Empresa. La pantalla `/admin/backups` permite consultar las
+copias de la instancia y conexión actuales, con fecha, tamaño y paginación;
+crear una copia manual, descargar el `.sql.gz` y eliminar una copia con
+confirmación. Crear un respaldo aplica la misma retención y bloqueo que
+`php artisan db:backup`, incluso si la programación automática está desactivada.
+
+Las rutas requieren una sesión de administrador. La creación usa `POST` (máximo
+tres solicitudes por minuto), la descarga `GET /admin/backups/{backup}/descargar`
+y la eliminación `DELETE /admin/backups/{backup}`. Las mutaciones llevan CSRF.
+Se rechazan archivos de otra instancia o conexión, enlaces simbólicos,
+temporales y rutas externas. Los archivos siguen en almacenamiento privado y
+las respuestas del listado y la descarga indican `private, no-store`.
+
+El monitor de eventos registra creación, descarga y eliminación manuales, con
+el usuario y nombre del archivo, sin contenido SQL ni credenciales. La descarga
+registra la entrega por el servidor, no la confirmación de guardado en el equipo.
+
+La creación manual se ejecuta durante la solicitud web y puede tardar varios
+minutos. Para bases grandes, ajustar los límites de tiempo de PHP y del servidor
+web a la duración esperada o ejecutar `php artisan db:backup` por consola; los
+respaldos programados siguen funcionando por consola.
+
 ## Docker
 
 `compose.yaml` incluye `scheduler`, que ejecuta `php artisan schedule:work` con

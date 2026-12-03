@@ -4,6 +4,7 @@
         <h2 class="font-bold text-2xl text-text leading-tight">
             {{ 'Empresa' }}
         </h2>
+        <a href="{{ route('backups.index') }}" class="btn btn-secondary mt-3">Copias de seguridad</a>
     </x-slot>
     <x-canva>
         <div class="py-4 flex justify-between items-center">

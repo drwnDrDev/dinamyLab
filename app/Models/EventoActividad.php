@@ -13,6 +13,9 @@ class EventoActividad extends Model
     protected $guarded = ['id'];
 
     public const EVENTOS = [
+        'backup.creado' => 'Creación de copia de seguridad',
+        'backup.descargado' => 'Descarga de copia de seguridad',
+        'backup.eliminado' => 'Eliminación de copia de seguridad',
         'sesion.iniciada' => 'Inicio de sesión',
         'sesion.cerrada' => 'Cierre de sesión',
         'usuario.registrado' => 'Registro de usuario',

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdministracionController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\ConvenioController;
 use App\Http\Controllers\CodigoCupController;
 use App\Http\Controllers\CodigoDiagnosticoController;
@@ -171,6 +172,12 @@ Route::middleware('auth')->group(function () {
         ->middleware('can:ver_examen')->name('sedes.show');
 
     Route::middleware(['verified', 'role:admin'])->group(function () {
+        Route::prefix('admin/backups')->name('backups.')->group(function () {
+            Route::get('/', [BackupController::class, 'index'])->name('index');
+            Route::post('/', [BackupController::class, 'store'])->middleware('throttle:3,1')->name('store');
+            Route::get('/{backup}/descargar', [BackupController::class, 'download'])->name('download');
+            Route::delete('/{backup}', [BackupController::class, 'destroy'])->name('destroy');
+        });
         Route::get('/caja', [AdministracionController::class, 'caja'])->name('caja');
         Route::get('parametros', [App\Http\Controllers\ParametroController::class, 'index'])->name('parametros.index');
         Route::get('admin/empresa', [App\Http\Controllers\EmpresaController::class, 'show'])->name('empresa.show');
