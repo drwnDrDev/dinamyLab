@@ -28,8 +28,8 @@
             @hasexactroles('agente')
             <div class="flex-1"></div>
             @else
-            <div class="w-1/3 flex items-center justify-end">
-                <form class="py-3 w-full" action="{{ route('search') }}" method="post">
+            <div class="w-1/3 flex items-center justify-end gap-2">
+                <form class="py-3 min-w-0 flex-1" action="{{ route('search') }}" method="post">
                     @csrf
                     <label class="flex flex-col min-w-40 h-12 w-full">
                         <div class="flex w-full flex-1 items-stretch rounded-xl h-full">
@@ -52,6 +52,7 @@
                         </div>
                     </label>
                 </form>
+                <a href="{{ route('search') }}" class="text-xs font-semibold text-primary-strong hover:underline dark:text-cyan-300">Avanzada</a>
 
             </div>
             @endhasexactroles
