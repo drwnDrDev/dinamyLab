@@ -168,6 +168,32 @@ docker compose exec app php artisan migrate:fresh --seed
 
 > Borra **todos** los datos locales.
 
+## Actualización mensual de defaults de parámetros
+
+El scheduler registra `parametros:actualizar-defaults` para el **día 14 a las 03:00 de Colombia**.
+Se ejecuta como proceso separado con `runInBackground()`, sin ocupar el worker de la cola habitual.
+La base agrega los resultados por parámetro y devuelve únicamente la moda, su frecuencia y el total.
+Los parámetros se leen en lotes de 100; no hay una transacción que abarque todo el histórico ni
+bloqueos de lectura sobre procedimientos o resultados. Cada cambio usa una actualización breve y
+condicional para conservar modificaciones manuales concurrentes.
+
+Revisar la programación y simular el cálculo sin aplicar cambios:
+
+```bash
+docker compose exec -T scheduler php artisan schedule:list --timezone=America/Bogota
+docker compose exec -T app php artisan parametros:actualizar-defaults --dry-run
+```
+
+Para aplicar el cálculo manualmente, ejecutar el mismo comando sin `--dry-run`.
+Un bloqueo de caché evita ejecuciones simultáneas, incluidas las manuales; el scheduler también
+usa `withoutOverlapping()` y `onOneServer()`. Los logs contienen IDs y cantidades, sin valores
+clínicos. Repetir la tarea no reescribe defaults que ya coinciden. Los cambios ya completados se
+conservan si una ejecución falla y los pendientes pueden calcularse de nuevo.
+
+El servicio `scheduler` debe estar encendido; si falta, usar `docker compose up -d scheduler`.
+Como las demás tareas de este entorno, no recupera automáticamente una ejecución perdida mientras
+Docker estaba apagado. No se necesita una nueva cola, un worker adicional ni una migración.
+
 ## Cosas a tener en cuenta
 
 - **`vendor/` no está en git.** Después de clonar, o cuando cambie
