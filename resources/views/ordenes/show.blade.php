@@ -127,6 +127,7 @@
                     </div>
                 @endif
             </div>
+            <x-input-error :messages="$errors->get('estado_actual')" class="px-4 py-2" />
             <x-index.table class="min-w-[680px]">
                 <x-slot name="head">
                     <th scope="col" class="w-10 !pr-0"><span class="sr-only">Número</span></th>
@@ -140,6 +141,8 @@
                     @php
                         $resultadoPublicado = $procedimiento->tieneResultadosPublicados();
                         $estadoFinal = in_array($procedimiento->estado, $finales, true);
+                        $siguienteEstado = \App\Estado::tryFrom($procedimiento->estado)?->siguiente();
+                        $puedeAvanzar = $siguienteEstado !== null && ! $procedimiento->bloqueadoPorRips();
                     @endphp
                     <tr>
                         <td class="!pr-0 text-[13px] tabular-nums text-slate-400">{{ $loop->iteration }}</td>
@@ -159,10 +162,18 @@
                         </td>
                         <td>
                             @can('gestionar_procedimiento')
-                                <a href="{{ route('procedimientos.show', $procedimiento) }}" class="inline-flex flex-col items-start gap-1">
-                                    <x-status-badge :estado="$procedimiento->estado" />
-                                    <span class="text-xs font-semibold text-primary-strong hover:underline">Gestionar</span>
-                                </a>
+                                <form method="POST" action="{{ route('procedimientos.avanzar-estado', $procedimiento) }}"
+                                    data-procedimiento-estado data-avanzar="{{ $puedeAvanzar ? '1' : '0' }}"
+                                    data-url="{{ route('procedimientos.show', $procedimiento) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="estado_actual" value="{{ $procedimiento->estado }}">
+                                    <button type="button" data-estado-boton class="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-strong disabled:opacity-50"
+                                        title="{{ $puedeAvanzar ? 'Clic para pasar a '.$siguienteEstado->nombre().'. Doble clic para abrir el procedimiento.' : 'Doble clic para abrir el procedimiento.'.($procedimiento->bloqueadoPorRips() ? ' Estado bloqueado por RIPS.' : '') }}"
+                                        aria-label="{{ ucfirst($procedimiento->estado) }}. {{ $puedeAvanzar ? 'Avanzar a '.$siguienteEstado->nombre().'. ' : '' }}Doble clic para abrir el procedimiento.">
+                                        <x-status-badge :estado="$procedimiento->estado" />
+                                    </button>
+                                </form>
                             @else
                                 <x-status-badge :estado="$procedimiento->estado" />
                             @endcan
@@ -170,7 +181,6 @@
                         <td class="space-x-2">
                             @if ($resultadoPublicado && auth()->user()->can('ver_resultado'))
                                 <a href="{{ route('resultados.show', $procedimiento) }}" class="text-xs font-semibold text-primary-strong hover:underline">Ver resultado</a>
-                                <a href="{{ route('resultados.reporte_pdf', $orden) }}" aria-label="Descargar PDF de resultados de la orden {{ $orden->numero }}" class="text-xs font-semibold text-primary-strong hover:underline">Descargar PDF de la orden</a>
                             @elseif ($puedeProcesarResultados && ! $estadoFinal)
                                 <a href="{{ route('resultados.create', $procedimiento) }}" class="text-xs font-semibold text-primary-strong hover:underline">Procesar</a>
                             @elseif (auth()->user()->can('ver_resultado'))

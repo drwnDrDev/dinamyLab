@@ -42,6 +42,12 @@ class OrdenController extends Controller
             // Exámenes de la orden y cuántos están listos (mismos estados finales que Orden::sincronizarEstado)
             ->withCount([
                 'procedimientos',
+                'remisiones',
+                'remisiones as remisiones_listas_count' => fn ($query) => $query->whereIn('estado', [
+                    Estado::TERMINADO->value,
+                    Estado::ENTREGADO->value,
+                    Estado::ANULADO->value,
+                ]),
                 'procedimientos as procedimientos_listos_count' => fn ($query) => $query->whereIn('estado', [
                     Estado::TERMINADO->value,
                     Estado::ENTREGADO->value,
@@ -220,7 +226,7 @@ class OrdenController extends Controller
     {
         ControlSede::autorizarOrden(request(), $orden);
         $orden->load(['paciente', 'examenes', 'procedimientos', 'remisiones.ipsExterna']);
-        $examenes = Examen::query()->orderBy('nombre')->get(['id', 'nombre', 'valor']);
+        $examenes = Examen::query()->orderBy('nombre')->get(['id', 'nombre', 'cup', 'valor']);
         $ipsExternas = IpsExterna::query()->orderBy('nombre')->get(['id', 'nombre']);
 
         return view('ordenes.edit', compact('orden', 'examenes', 'ipsExternas'));

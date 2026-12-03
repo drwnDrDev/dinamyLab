@@ -26,9 +26,15 @@ const DatosExamenes = ({
   persona,
   onChangeValores,
   onGuardandoRemisionChange,
+  examenesExistentes = [],
+  remisionesExistentes = [],
+  mostrarResumen = true,
+  titulo = 'Exámenes y remisiones',
 }) => {
   const { examenes, loading } = useExamenes();
   const disponibles = examenes?.data || [];
+  const examenesActuales = [...examenesExistentes, ...formExamenes];
+  const remisionesActuales = [...remisionesExistentes, ...remisiones];
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [sexoPaciente] = useState(persona?.sexo || 'A');
   const [mostrarCatalogoRemisiones, setMostrarCatalogoRemisiones] = useState(false);
@@ -85,14 +91,14 @@ const DatosExamenes = ({
   }, [busquedaCup]);
 
   const handleAgregar = (nuevoExamen) => {
-    const yaExiste = formExamenes.some(e => e.id === nuevoExamen.id);
+    const yaExiste = examenesActuales.some(e => e.id === nuevoExamen.id);
     if (!yaExiste) {
       onUpdate([...formExamenes, { ...nuevoExamen, cantidad: 1 }]);
     }
   };
 
   const handleAgregarGrupo = (examenesGrupo) => {
-    const idsAgregados = new Set(formExamenes.map(examen => examen.id));
+    const idsAgregados = new Set(examenesActuales.map(examen => examen.id));
     const nuevosExamenes = examenesGrupo
       .filter(examen => !idsAgregados.has(examen.id))
       .map(examen => ({ ...examen, cantidad: 1 }));
@@ -117,6 +123,10 @@ const DatosExamenes = ({
 
   const guardarRemision = async (datos, accion) => {
     if (guardandoRemisionRef.current) return;
+    if (remisionesExistentes.some(item => item.cup === datos.cup)) {
+      setErrorRemision('Esta remisión ya está en la orden. Puede modificarla en Remisiones existentes.');
+      return;
+    }
     guardandoRemisionRef.current = true;
     setGuardandoRemision(true);
     onGuardandoRemisionChange?.(true);
@@ -174,7 +184,7 @@ const DatosExamenes = ({
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h2 className="text-lg font-semibold text-titles">Exámenes y remisiones</h2>
+        <h2 className="text-lg font-semibold text-titles">{titulo}</h2>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -199,13 +209,14 @@ const DatosExamenes = ({
 
       {formExamenes.length === 0 && remisiones.length === 0 && (
         <div className="py-8 text-center text-gray-400 border border-dashed border-borders rounded-lg">
-          <p className="text-sm">Aún no hay exámenes ni remisiones.</p>
+          <p className="text-sm">{mostrarResumen ? 'Aún no hay exámenes ni remisiones.' : 'No hay exámenes ni remisiones nuevos para agregar.'}</p>
           <p className="text-xs mt-1">Agrega un examen o registra una remisión.</p>
         </div>
       )}
 
       {mostrarCatalogoRemisiones && (
-        <SelectorRemisiones remisiones={remisiones} onUpdate={onRemisionesUpdate}
+        <SelectorRemisiones remisiones={remisionesActuales}
+          onUpdate={seleccion => onRemisionesUpdate(seleccion.filter(item => !remisionesExistentes.some(existente => existente.cup === item.cup)))}
           onClose={() => setMostrarCatalogoRemisiones(false)}
           onManual={() => { setMostrarCatalogoRemisiones(false); setMostrarFormularioRemision(true); setErrorRemision(''); }} />
       )}
@@ -366,16 +377,17 @@ const DatosExamenes = ({
           onRemove={handleRemove}
           onCantidadChange={handleCantidadChange}
           onChangeValores={onChangeValores}
+          mostrarResumen={mostrarResumen}
         />
       )}
       {formExamenes.length === 0 && remisiones.length > 0 && (
-        <TablaExamenes examenes={[]} remisiones={remisiones} onChangeValores={onChangeValores} />
+        <TablaExamenes examenes={[]} remisiones={remisiones} onChangeValores={onChangeValores} mostrarResumen={mostrarResumen} />
       )}
 
       {isModalOpen && (
         <ModalExamenes
           disponibles={disponibles}
-          examenesActuales={formExamenes}
+          examenesActuales={examenesActuales}
           onAgregar={handleAgregar}
           onAgregarGrupo={handleAgregarGrupo}
           onClose={() => setIsModalOpen(false)}

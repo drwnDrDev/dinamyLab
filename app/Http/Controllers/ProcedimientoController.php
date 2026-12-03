@@ -193,6 +193,42 @@ class ProcedimientoController extends Controller
             ->get();
         return view('procedimientos.examenes', compact('examenes'));
     }
+    public function avanzarEstado(Request $request, Procedimiento $procedimiento)
+    {
+        ControlSede::autorizarProcedimiento($request, $procedimiento);
+        $datos = $request->validate([
+            'estado_actual' => ['required', \Illuminate\Validation\Rule::enum(Estado::class)],
+        ]);
+
+        DB::transaction(function () use ($request, $procedimiento, $datos) {
+            $procedimiento = Procedimiento::whereKey($procedimiento->id)->lockForUpdate()->firstOrFail();
+            ControlSede::autorizarProcedimiento($request, $procedimiento);
+            abort_if($procedimiento->bloqueadoPorRips(), 409, 'No se puede cambiar el estado de un procedimiento exportado a RIPS.');
+
+            if ($procedimiento->estado !== $datos['estado_actual']) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'estado_actual' => 'El estado del procedimiento cambió. Actualice la orden antes de continuar.',
+                ]);
+            }
+
+            $siguiente = Estado::from($procedimiento->estado)->siguiente();
+            if ($siguiente === null) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'estado_actual' => 'El procedimiento ya no tiene un siguiente estado.',
+                ]);
+            }
+
+            $anterior = $procedimiento->estado;
+            $procedimiento->update(['estado' => $siguiente->value]);
+            $procedimiento->observaciones()->create([
+                'observacion' => 'Cambio desde la orden: '.$anterior.' → '.$siguiente->value.'.',
+            ]);
+        });
+
+        return redirect()->route('ordenes.show', $procedimiento->orden_id)
+            ->with('success', 'Estado del procedimiento actualizado correctamente.');
+    }
+
     public function observaciones(Request $request, Procedimiento $procedimiento)
     {
         ControlSede::autorizarProcedimiento($request, $procedimiento);

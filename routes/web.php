@@ -118,6 +118,8 @@ Route::middleware('auth')->group(function () {
         ->name('procedimientos.observaciones');
 
     Route::middleware(['can:ver_procedimiento', 'can:gestionar_procedimiento'])->group(function () {
+        Route::patch('/procedimientos/{procedimiento}/avanzar-estado', [ProcedimientoController::class, 'avanzarEstado'])
+            ->name('procedimientos.avanzar-estado');
         Route::patch('/procedimientos/{procedimiento}/prioridad-muestra', [TurnoMuestraController::class, 'prioridad'])
             ->name('procedimientos.prioridad-muestra');
         Route::patch('/procedimientos/{procedimiento}/atender-muestra', [TurnoMuestraController::class, 'atender'])

@@ -709,7 +709,8 @@ class PermissionProfilesTest extends TestCase
             ->assertSee(route('resultados.show', $publicado), false);
         $this->get(route('ordenes.show', $orden))
             ->assertSee('Ver resultado')
-            ->assertSee('Descargar PDF de la orden');
+            ->assertDontSee('Descargar PDF de la orden')
+            ->assertDontSee('data-procedimiento-estado', false);
         $this->actingAs($this->prestador)->get(route('personas.show', $persona))
             ->assertOk()->assertSee('Examenes en Proceso')->assertSee(route('resultados.create', $pendiente), false);
         $this->get(route('ordenes.show', $orden))->assertOk()

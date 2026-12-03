@@ -96,6 +96,64 @@ it('permite editar examenes y destinos, y agregar examenes y remisiones', functi
     expect($orden->remisiones()->count())->toBe(2);
 });
 
+it('recupera las selecciones nuevas en el menú compartido cuando falla la edición', function () {
+    $examen = Examen::factory()->create(['valor' => 100]);
+    $nuevo = Examen::factory()->create(['valor' => 50]);
+    $orden = crearOrdenParaEdicion($this, $examen);
+    $remision = $orden->remisiones()->create([
+        'cup' => '903895', 'nombre' => 'Creatinina', 'valor' => 25, 'destino' => 'IPS anterior',
+    ]);
+    $seleccion = [
+        'cup' => '901101', 'nombre' => 'Baciloscopía', 'valor' => '30', 'destino' => 'IPS nueva',
+    ];
+    $this->actingAs($this->user)->from(route('ordenes.edit', $orden))
+        ->put(route('ordenes.update', $orden), [
+            'examenes' => [$examen->id => 1],
+            'examenes_nuevos' => [4 => ['id' => $nuevo->id, 'cantidad' => 2]],
+            'remisiones' => [$remision->id => ['id' => $remision->id, 'destino' => $remision->destino]],
+            'nuevas_remisiones' => [6 => $seleccion],
+            'abono' => 999999,
+        ])->assertRedirect(route('ordenes.edit', $orden))->assertSessionHasErrors('abono');
+    $respuesta = $this->get(route('ordenes.edit', $orden))->assertOk()
+        ->assertDontSee('Agregar otra fila de examen')->assertDontSee('Agregar otra fila de remisión');
+
+    $dom = new \DOMDocument;
+    @$dom->loadHTML('<?xml encoding="UTF-8">'.$respuesta->getContent());
+    $xpath = new \DOMXPath($dom);
+    $menu = $xpath->query('//*[@id="react-agregar-items-orden"]')->item(0);
+    $datos = json_decode($menu->getAttribute('data-datos'), true, flags: JSON_THROW_ON_ERROR);
+    expect($datos['examenes_nuevos'])->toBe([['id' => $nuevo->id, 'cantidad' => 2]])
+        ->and($datos['nuevas_remisiones'])->toBe([$seleccion])
+        ->and($datos['examenes_existentes'][0]['id'])->toBe($examen->id)
+        ->and($datos['remisiones_existentes'][0]['cup'])->toBe($remision->cup);
+    // Los selectores tienen sus propios formularios; el guardado de la orden sigue separado.
+    expect($xpath->query('//*[@id="react-agregar-items-orden"]/ancestor::form')->length)->toBe(0);
+    foreach (['abono', 'observaciones'] as $campo) {
+        expect($xpath->query('//*[@name="'.$campo.'"]')->item(0)->getAttribute('form'))->toBe('editar-orden');
+    }
+    expect($orden->procedimientos()->count())->toBe(1)
+        ->and($orden->remisiones()->count())->toBe(1);
+});
+
+it('agrega desde edición una remisión del catálogo con la IPS, tarifa y precio elegidos', function () {
+    $this->seed(\Database\Seeders\ValorRemisionSeeder::class);
+    $examen = Examen::factory()->create(['valor' => 100]);
+    $orden = crearOrdenParaEdicion($this, $examen);
+    $tarifa = \App\Models\Remision::where('cup', '901101')->firstOrFail()->valores()->firstOrFail();
+    $this->actingAs($this->user)->put(route('ordenes.update', $orden), [
+        'examenes' => [$examen->id => 1],
+        'nuevas_remisiones' => [['valor_remision_id' => $tarifa->id, 'valor' => 25000]],
+    ])->assertRedirect(route('ordenes.show', $orden));
+
+    $remision = $orden->remisiones()->sole();
+    expect($remision->valor_remision_id)->toBe($tarifa->id)
+        ->and($remision->ips_externa_id)->toBe($tarifa->ips_externa_id)
+        ->and($remision->destino)->toBe($tarifa->ipsExterna->nombre)
+        ->and($remision->valor)->toBe('25000.00')
+        ->and($remision->valor_remitido)->toBe($tarifa->valor_remitido)
+        ->and($orden->fresh()->total)->toBe('25100.00');
+});
+
 it('conserva la tarifa histórica al guardar y toma el costo correspondiente al cambiar de IPS', function () {
     $this->seed(\Database\Seeders\ValorRemisionSeeder::class);
     $orden = crearOrdenParaEdicion($this, Examen::factory()->create(['valor' => 100]));
@@ -946,4 +1004,80 @@ it('rechaza cambiar una remision de otra orden o sede y exige permiso', function
         'estado' => Estado::TERMINADO->value,
     ])->assertForbidden();
     expect($remision->fresh()->estado)->toBe(Estado::PENDIENTE);
+});
+
+it('avanza el procedimiento un estado por clic desde la orden y registra el cambio', function () {
+    $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), Estado::PENDIENTE->value);
+    $procedimiento = $orden->procedimientos()->sole();
+    $this->actingAs($this->user);
+
+    foreach ([
+        [Estado::PENDIENTE, Estado::MUESTRA],
+        [Estado::MUESTRA, Estado::PROCESO],
+        [Estado::PROCESO, Estado::TERMINADO],
+        [Estado::TERMINADO, Estado::ENTREGADO],
+    ] as [$actual, $siguiente]) {
+        $this->get(route('ordenes.show', $orden))->assertOk()
+            ->assertSee('data-avanzar="1"', false)
+            ->assertSee('Avanzar a '.$siguiente->nombre())
+            ->assertDontSee('Gestionar');
+        $this->patch(route('procedimientos.avanzar-estado', $procedimiento), [
+            'estado_actual' => $actual->value,
+            'estado' => Estado::ANULADO->value, // El destino lo calcula el servidor.
+        ])->assertRedirect(route('ordenes.show', $orden));
+        expect($procedimiento->fresh()->estado)->toBe($siguiente->value);
+        expect($procedimiento->observaciones()->latest('id')->first()->observacion)
+            ->toBe('Cambio desde la orden: '.$actual->value.' → '.$siguiente->value.'.');
+    }
+
+    expect($orden->fresh()->terminada)->not->toBeNull();
+    $this->get(route('ordenes.show', $orden))->assertSee('data-avanzar="0"', false);
+});
+
+it('rechaza un clic repetido con un estado anterior sin saltarse etapas', function () {
+    $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), Estado::PENDIENTE->value);
+    $procedimiento = $orden->procedimientos()->sole();
+    $url = route('procedimientos.avanzar-estado', $procedimiento);
+    $this->actingAs($this->user)->patch($url, ['estado_actual' => Estado::PENDIENTE->value])->assertRedirect();
+    $this->patchJson($url, ['estado_actual' => Estado::PENDIENTE->value])
+        ->assertUnprocessable()->assertJsonValidationErrors('estado_actual');
+    expect($procedimiento->fresh()->estado)->toBe(Estado::MUESTRA->value);
+    expect($procedimiento->observaciones()->count())->toBe(1);
+});
+
+it('no avanza procedimientos entregados ni anulados', function (Estado $estado) {
+    $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), $estado->value);
+    $procedimiento = $orden->procedimientos()->sole();
+    $this->actingAs($this->user)->patchJson(route('procedimientos.avanzar-estado', $procedimiento), [
+        'estado_actual' => $estado->value,
+    ])->assertUnprocessable()->assertJsonValidationErrors('estado_actual');
+    expect($procedimiento->fresh()->estado)->toBe($estado->value);
+    expect($procedimiento->observaciones()->count())->toBe(0);
+})->with([Estado::ENTREGADO, Estado::ANULADO]);
+
+it('conserva el bloqueo RIPS y el acceso al detalle desde el badge', function () {
+    $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), Estado::TERMINADO->value);
+    $procedimiento = $orden->procedimientos()->sole();
+    $procedimiento->forceFill(['rips_procesado_at' => now()])->save();
+    $this->actingAs($this->user)->get(route('ordenes.show', $orden))->assertOk()
+        ->assertSee('data-avanzar="0"', false)
+        ->assertSee('data-url="'.route('procedimientos.show', $procedimiento).'"', false)
+        ->assertSee('Estado bloqueado por RIPS.');
+    $this->patchJson(route('procedimientos.avanzar-estado', $procedimiento), [
+        'estado_actual' => Estado::TERMINADO->value,
+    ])->assertConflict();
+    expect($procedimiento->fresh()->estado)->toBe(Estado::TERMINADO->value);
+});
+
+it('exige permiso y sede autorizada para avanzar el procedimiento', function () {
+    $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), Estado::PENDIENTE->value);
+    $procedimiento = $orden->procedimientos()->sole();
+    $url = route('procedimientos.avanzar-estado', $procedimiento);
+    $this->user->syncRoles(['agente']);
+    $this->actingAs($this->user)->patchJson($url, ['estado_actual' => Estado::PENDIENTE->value])->assertForbidden();
+
+    $this->user->syncRoles(['prestador']);
+    $procedimiento->update(['sede_id' => Sede::factory()->create()->id]);
+    $this->patchJson($url, ['estado_actual' => Estado::PENDIENTE->value])->assertForbidden();
+    expect($procedimiento->fresh()->estado)->toBe(Estado::PENDIENTE->value);
 });
