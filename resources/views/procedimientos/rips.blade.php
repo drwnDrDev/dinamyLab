@@ -60,7 +60,7 @@
         <x-input-label for="numero_factura" :value="'Número de factura'" />
         <x-text-input name="numero_factura" id="numero_factura" type="text" :value="old('numero_factura')"
             maxlength="20" pattern="[A-Za-z0-9]+" placeholder="Automático al generar" aria-describedby="ayuda_numero_factura" class="block mt-1 w-full uppercase" />
-        <p id="ayuda_numero_factura" class="mt-2 text-sm text-gray-700">Déjelo vacío para asignar un consecutivo único (RIPS + año + consecutivo). Si ya tiene número de factura, ingréselo aquí: hasta 20 letras y números. No se permite reutilizarlo en otro envío.</p>
+        <p id="ayuda_numero_factura" class="mt-2 text-sm text-gray-700">Déjelo vacío para asignar un consecutivo único (año + consecutivo). Si ya tiene número de factura, ingréselo aquí: hasta 20 letras y números. No se permite reutilizarlo en otro envío.</p>
         <x-input-error :messages="$errors->get('numero_factura')" class="mt-2" />
     </div>
     <div class="form-group w-5/12">

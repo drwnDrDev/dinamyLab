@@ -21,7 +21,7 @@ class RegistrarEnvioRips
                 $ultimo = $contador->ultimo;
                 do {
                     $ultimo++;
-                    $numeroFactura = 'RIPS'.now('America/Bogota')->format('Y').str_pad((string) $ultimo, 8, '0', STR_PAD_LEFT);
+                    $numeroFactura = now('America/Bogota')->format('Y').str_pad((string) $ultimo, 8, '0', STR_PAD_LEFT);
                 } while (RipsEnvio::where('numero_factura', $numeroFactura)->lockForUpdate()->first(['id']));
 
                 DB::table('rips_consecutivos')->where('id', 1)->update(['ultimo' => $ultimo]);

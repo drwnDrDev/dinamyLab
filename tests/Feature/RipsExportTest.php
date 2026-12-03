@@ -122,7 +122,7 @@ class RipsExportTest extends TestCase
         $respuesta->assertOk()->assertHeader('content-type', 'application/json');
         $this->assertSame([
             'numDocumentoIdObligado' => '9000000001',
-            'numFactura' => 'RIPS'.now('America/Bogota')->format('Y').'00000001',
+            'numFactura' => now('America/Bogota')->format('Y').'00000001',
             'tipoNota' => 'RS',
             'numNota' => date('Ym'),
             'usuarios' => $usuariosEsperados,
@@ -142,7 +142,7 @@ class RipsExportTest extends TestCase
         [$otraSede, $otroProcedimiento] = $this->prepararEnvio();
         $segundo = $this->postJson(route('descargar.rips'), $this->datosEnvio($otraSede))->assertOk();
 
-        $prefijo = 'RIPS'.now('America/Bogota')->format('Y');
+        $prefijo = now('America/Bogota')->format('Y');
         $primero->assertJsonPath('numFactura', $prefijo.'00000001');
         $segundo->assertJsonPath('numFactura', $prefijo.'00000002');
         $this->assertNotSame($procedimiento->fresh()->rips_envio_id, $otroProcedimiento->fresh()->rips_envio_id);
@@ -168,7 +168,7 @@ class RipsExportTest extends TestCase
     public function test_el_automatico_salta_numeros_reservados_manualmente(): void
     {
         $this->freezeTime();
-        $prefijo = 'RIPS'.now('America/Bogota')->format('Y');
+        $prefijo = now('America/Bogota')->format('Y');
         [$sede] = $this->prepararEnvio();
         $this->postJson(route('descargar.rips'), $this->datosEnvio($sede) + ['numero_factura' => $prefijo.'00000001'])
             ->assertOk();
