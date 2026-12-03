@@ -4,7 +4,7 @@
 
 import { TOAST_EVENT, createToastStore } from './toast.js';
 
-const CLASES_OCULTO = ['opacity-0', 'translate-x-4'];
+const CLASES_OCULTO = ['opacity-0', '-translate-x-4'];
 const DURACION_SALIDA = 200;
 
 const leerToastServidor = (el) => ({
