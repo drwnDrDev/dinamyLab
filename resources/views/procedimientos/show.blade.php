@@ -114,15 +114,9 @@
             </section>
         @endif
 
-        @if (auth()->user()->hasRole('admin'))
-            @unless ($procedimiento->bloqueadoPorRips())
-                <form action="{{ route('procedimientos.destroy', $procedimiento) }}" method="POST" class="my-3" onsubmit="return confirm('¿Eliminar este procedimiento?');">
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="text-sm font-semibold text-red-700 underline">Eliminar procedimiento</button>
-                </form>
-            @endunless
-        @endif
+        @can('editar_orden')
+            <a href="{{ route('ordenes.edit', $procedimiento->orden_id) }}" class="my-3 inline-block text-sm font-semibold text-primary underline">Editar exámenes de la orden</a>
+        @endcan
 
         @if ($navegacion['anterior'] || $navegacion['siguiente'])
             <nav class="my-4 flex flex-wrap items-center justify-between gap-3" aria-label="Navegar por los exámenes de la orden">

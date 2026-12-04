@@ -216,7 +216,7 @@ class OrdenController extends Controller
         $datos = $request->validate(['estado' => ['required', Rule::enum(Estado::class)]]);
         DB::transaction(function () use ($orden, $remision, $datos) {
             Orden::whereKey($orden->id)->lockForUpdate()->firstOrFail();
-            $orden->remisiones()->findOrFail($remision)->update($datos);
+            $orden->remisiones()->lockForUpdate()->findOrFail($remision)->update($datos);
         });
 
         return redirect()->route('ordenes.show', $orden)->with('success', 'Estado de la remisión actualizado.');
@@ -225,7 +225,7 @@ class OrdenController extends Controller
     public function edit(Orden $orden)
     {
         ControlSede::autorizarOrden(request(), $orden);
-        $orden->load(['paciente', 'examenes', 'procedimientos', 'remisiones.ipsExterna']);
+        $orden->load(['paciente', 'examenes', 'procedimientos.resultado', 'remisiones.ipsExterna']);
         $examenes = Examen::query()->orderBy('nombre')->get(['id', 'nombre', 'cup', 'valor']);
         $ipsExternas = IpsExterna::query()->orderBy('nombre')->get(['id', 'nombre']);
 
@@ -377,7 +377,7 @@ class OrdenController extends Controller
 
             $totalRemisiones = 0;
             $cantidadRemisiones = 0;
-            foreach ($orden->remisiones()->get() as $remision) {
+            foreach ($orden->remisiones()->lockForUpdate()->get() as $remision) {
                 $datos = $remisionesEnviadas->get($remision->id);
                 if (! $datos || ! empty($datos['eliminar'])) {
                     $remision->delete();

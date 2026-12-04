@@ -30,43 +30,6 @@ class SolicitudAnulacionController extends Controller
         return view('anulaciones.index', compact('solicitudes', 'estado', 'pendientes', 'esAdmin'));
     }
 
-    public function create(Request $request, Procedimiento $procedimiento)
-    {
-        ControlSede::autorizarProcedimiento($request, $procedimiento);
-        $procedimiento->load(['examen', 'orden.paciente', 'sede']);
-        $solicitudes = $procedimiento->solicitudesAnulacion()->with(['solicitante', 'resueltaPor'])->latest()->orderByDesc('id')->get();
-        $pendiente = $solicitudes->firstWhere('estado', 'pendiente');
-
-        return view('anulaciones.create', compact('procedimiento', 'solicitudes', 'pendiente'));
-    }
-
-    public function store(Request $request, Procedimiento $procedimiento)
-    {
-        ControlSede::autorizarProcedimiento($request, $procedimiento);
-        $datos = $request->validate(['motivo' => ['required', 'string', 'max:1000']]);
-
-        DB::transaction(function () use ($request, $procedimiento, $datos) {
-            $procedimiento = Procedimiento::whereKey($procedimiento->id)->lockForUpdate()->firstOrFail();
-            ControlSede::autorizarProcedimiento($request, $procedimiento);
-            if (! $procedimiento->puedeSolicitarAnulacion()) {
-                throw ValidationException::withMessages(['motivo' => 'Solo se puede solicitar la anulación de un examen pendiente, sin terminar ni exportar.']);
-            }
-            if ($procedimiento->solicitudAnulacionPendiente()->exists()) {
-                throw ValidationException::withMessages(['motivo' => 'Este examen ya tiene una solicitud de anulación pendiente.']);
-            }
-            $solicitud = $procedimiento->solicitudesAnulacion()->create([
-                'sede_id' => $procedimiento->sede_id,
-                'solicitante_id' => $request->user()->id,
-                'motivo' => $datos['motivo'],
-                'estado' => 'pendiente',
-            ]);
-            RegistrarActividad::registrar('procedimiento.anulacion_solicitada', $procedimiento, ['solicitud_id' => $solicitud->id]);
-        }, 3);
-
-        return redirect()->route('anulaciones.create', $procedimiento)
-            ->with('success', 'Solicitud enviada a administración. El examen conserva su estado mientras se revisa.');
-    }
-
     public function resolver(Request $request, SolicitudAnulacion $solicitud)
     {
         $datos = $request->validate([

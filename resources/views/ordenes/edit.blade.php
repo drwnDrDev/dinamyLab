@@ -68,7 +68,7 @@
                                         ->filter(fn ($procedimiento) => in_array($procedimiento->estado, [
                                             \App\Estado::TERMINADO->value,
                                             \App\Estado::ENTREGADO->value,
-                                        ], true) || $procedimiento->resultado()->exists())
+                                        ], true) || $procedimiento->resultado->isNotEmpty())
                                         ->count();
                                 @endphp
                                 <tr>
@@ -78,7 +78,7 @@
                                         <input
                                             type="number"
                                             name="examenes[{{ $examen->id }}]"
-                                            min="0"
+                                            min="{{ $terminados }}"
                                             max="255"
                                             required
                                             value="{{ old('examenes.'.$examen->id, $examen->pivot->cantidad) }}"
@@ -100,7 +100,7 @@
                     <div class="grid grid-cols-1 gap-3 rounded-lg border border-borders p-4 md:grid-cols-2" data-remision-row>
                         <label class="text-sm text-titles">Estado
                             <select name="remisiones[{{ $remision->id }}][estado]" class="mt-1 w-full rounded-md border border-borders px-3 py-2">
-                                @foreach (\App\Estado::cases() as $estado)
+                                @foreach ($remision->estadosPermitidos() as $estado)
                                     <option value="{{ $estado->value }}" @selected(old("remisiones.{$remision->id}.estado", $remision->estado->value) === $estado->value)>{{ $estado->nombre() }}</option>
                                 @endforeach
                             </select>

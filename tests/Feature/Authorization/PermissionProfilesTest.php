@@ -341,7 +341,7 @@ class PermissionProfilesTest extends TestCase
         ]);
     }
 
-    public function test_solo_admin_puede_eliminar_procedimientos_por_web_y_api(): void
+    public function test_los_procedimientos_solo_se_quitan_desde_la_edicion_de_orden(): void
     {
         $paciente = Persona::factory()->create();
         $examen = Examen::factory()->create();
@@ -376,15 +376,15 @@ class PermissionProfilesTest extends TestCase
         $this->actingAs($this->admin, 'sanctum')
             ->withSession(['sede' => $this->sede])
             ->deleteJson("/api/procedimientos/{$procedimientoPropio->id}")
-            ->assertOk();
-        $this->assertSoftDeleted('procedimientos', ['id' => $procedimientoPropio->id]);
+            ->assertStatus(409);
+        $this->assertNotSoftDeleted('procedimientos', ['id' => $procedimientoPropio->id]);
 
         $procedimientoWeb = $this->crearProcedimiento($propio, $examen, $this->sede);
         $this->actingAs($this->admin)
             ->withSession(['sede' => $this->sede])
             ->delete(route('procedimientos.destroy', $procedimientoWeb))
-            ->assertRedirect(route('procedimientos'));
-        $this->assertSoftDeleted('procedimientos', ['id' => $procedimientoWeb->id]);
+            ->assertStatus(409);
+        $this->assertNotSoftDeleted('procedimientos', ['id' => $procedimientoWeb->id]);
     }
 
     public function test_prestador_puede_editar_estado_del_procedimiento_y_guardar_observacion(): void

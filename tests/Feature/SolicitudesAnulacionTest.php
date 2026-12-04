@@ -47,35 +47,35 @@ class SolicitudesAnulacionTest extends TestCase
         session(['sede' => $this->sede]);
     }
 
-    public function test_el_prestador_solicita_con_motivo_y_el_examen_sigue_en_proceso(): void
+    public function test_el_prestador_no_ve_ni_puede_solicitar_anulaciones(): void
     {
-        $antes = $this->procedimiento->fresh()->getAttributes();
-        $this->actingAs($this->prestador)->get(route('anulaciones.create', $this->procedimiento))
-            ->assertOk()->assertSee('Motivo de la solicitud');
-        $this->get(route('examenes.lote', $this->procedimiento->examen))
-            ->assertOk()->assertViewHas('muestras', fn ($muestras) => $muestras[0]['url_anulacion'] === route('anulaciones.create', $this->procedimiento));
-        $this->get(route('procedimientos'))->assertOk()->assertSee('Solicitar anulación');
-        $this->get(route('resultados.create', $this->procedimiento))->assertOk()->assertSee('Solicitar anulación');
+        $this->actingAs($this->prestador)->get(route('procedimientos'))->assertOk()
+            ->assertDontSee('Solicitar anulación')->assertDontSee(route('anulaciones.index'), false);
+        $this->get(route('resultados.create', $this->procedimiento))->assertOk()->assertDontSee('Solicitar anulación');
+        $this->get(route('examenes.lote', $this->procedimiento->examen))->assertOk()
+            ->assertViewHas('muestras', fn ($muestras) => ! array_key_exists('url_anulacion', $muestras[0]));
+        $this->get(route('anulaciones.index'))->assertForbidden();
 
-        $this->enviarSolicitud();
-        $solicitud = SolicitudAnulacion::sole();
-        $this->assertSame('pendiente', $solicitud->estado);
-        $this->assertEquals($this->prestador->id, $solicitud->solicitante_id);
-        $this->assertSame($antes, $this->procedimiento->fresh()->getAttributes());
-        $this->assertNull($this->procedimiento->orden->fresh()->terminada);
-        $this->assertDatabaseCount('resultados', 0);
-        $this->get(route('anulaciones.create', $this->procedimiento))->assertOk()
-            ->assertSee('solicitud pendiente')->assertDontSee('Enviar solicitud a administración');
-        $evento = EventoActividad::where('evento', 'procedimiento.anulacion_solicitada')->sole();
-        $this->assertSame(['solicitud_id' => $solicitud->id], $evento->detalles);
-        $this->assertStringNotContainsString('Muestra insuficiente', $evento->toJson());
+        $url = "/procedimientos/{$this->procedimiento->id}/solicitar-anulacion";
+        $this->get($url)->assertNotFound();
+        $this->postJson($url, ['motivo' => 'Muestra insuficiente'])->assertNotFound();
+        $this->assertDatabaseCount('solicitudes_anulacion', 0);
+        $this->assertSame(Estado::PROCESO->value, $this->procedimiento->fresh()->estado);
+    }
+
+    public function test_administracion_conserva_el_acceso_a_solicitudes_historicas(): void
+    {
+        $this->crearSolicitudHistorica();
         $this->actingAs($this->admin)->get(route('anulaciones.index'))->assertOk()
             ->assertSee('Muestra insuficiente')->assertSee('Aprobar y anular examen');
+        foreach (['prestador', 'agente', 'contable'] as $rol) {
+            $this->actingAs($this->usuario($rol))->get(route('anulaciones.index'))->assertForbidden();
+        }
     }
 
     public function test_solo_administracion_puede_aprobar_y_no_se_puede_resolver_dos_veces(): void
     {
-        $this->enviarSolicitud();
+        $this->crearSolicitudHistorica();
         $solicitud = SolicitudAnulacion::sole();
         $url = route('anulaciones.resolver', $solicitud);
         $this->actingAs($this->prestador)->patchJson($url, ['decision' => 'aprobar'])->assertForbidden();
@@ -95,9 +95,9 @@ class SolicitudesAnulacionTest extends TestCase
         $this->assertSame('aprobada', $solicitud->fresh()->estado);
     }
 
-    public function test_rechazar_exige_una_respuesta_mantiene_el_estado_y_permite_otra_solicitud(): void
+    public function test_rechazar_una_solicitud_historica_exige_respuesta_y_mantiene_el_estado(): void
     {
-        $this->enviarSolicitud();
+        $this->crearSolicitudHistorica();
         $solicitud = SolicitudAnulacion::sole();
         $antes = $this->procedimiento->fresh()->getAttributes();
         $this->actingAs($this->admin)->patchJson(route('anulaciones.resolver', $solicitud), ['decision' => 'rechazar'])
@@ -106,60 +106,11 @@ class SolicitudesAnulacionTest extends TestCase
             ->assertRedirect(route('anulaciones.index'));
         $this->assertSame('rechazada', $solicitud->fresh()->estado);
         $this->assertSame($antes, $this->procedimiento->fresh()->getAttributes());
-        $this->actingAs($this->prestador)->get(route('anulaciones.create', $this->procedimiento))->assertOk()
-            ->assertSee('Debe recolectarse otra muestra')->assertSee('Enviar solicitud a administración');
-        $this->enviarSolicitud();
-        $this->assertDatabaseCount('solicitudes_anulacion', 2);
-        $this->assertSame(1, SolicitudAnulacion::where('estado', 'pendiente')->count());
-    }
-
-    public function test_exige_motivo_y_evade_duplicados_o_estados_falsificados(): void
-    {
-        $url = route('anulaciones.store', $this->procedimiento);
-        $this->actingAs($this->prestador)->postJson($url, ['motivo' => '   '])
-            ->assertUnprocessable()->assertJsonValidationErrors('motivo');
-        $this->post($url, ['motivo' => 'Muestra insuficiente', 'estado' => 'aprobada', 'solicitante_id' => $this->admin->id])
-            ->assertRedirect();
-        $this->assertEquals($this->prestador->id, SolicitudAnulacion::sole()->solicitante_id);
-        $this->assertSame('pendiente', SolicitudAnulacion::sole()->estado);
-        $this->postJson($url, ['motivo' => 'Otra solicitud'])->assertUnprocessable()->assertJsonValidationErrors('motivo');
-        $this->assertDatabaseCount('solicitudes_anulacion', 1);
-    }
-
-    public function test_sedes_y_roles_restringen_las_solicitudes_y_el_prestador_solo_lista_las_suyas(): void
-    {
-        $otraSede = Sede::factory()->create(['empresa_id' => $this->sede->empresa_id]);
-        $ajeno = $this->crearProcedimiento($otraSede);
-        $this->actingAs($this->prestador)->get(route('anulaciones.create', $ajeno))->assertForbidden();
-        $this->postJson(route('anulaciones.store', $ajeno), ['motivo' => 'Sin acceso'])->assertForbidden();
-        $this->enviarSolicitud();
-        $otroPrestador = $this->usuario('prestador');
-        $this->actingAs($otroPrestador)->get(route('anulaciones.index'))->assertOk()->assertDontSee('Muestra insuficiente');
-        $this->actingAs($this->prestador)->get(route('anulaciones.index'))->assertOk()->assertSee('Muestra insuficiente');
-        foreach (['agente', 'contable'] as $rol) {
-            $this->actingAs($this->usuario($rol))->get(route('anulaciones.index'))->assertForbidden();
-            $this->postJson(route('anulaciones.store', $this->procedimiento), ['motivo' => 'Sin permiso'])->assertForbidden();
-        }
-        $this->actingAs($this->admin)->postJson(route('anulaciones.store', $this->procedimiento), ['motivo' => 'Sin permiso'])->assertForbidden();
-    }
-
-    public function test_no_admite_solicitudes_de_examenes_finalizados_o_exportados(): void
-    {
-        foreach ([
-            ['estado' => Estado::TERMINADO->value], ['estado' => Estado::ENTREGADO->value], ['estado' => Estado::ANULADO->value],
-            ['estado' => Estado::PROCESO->value, 'rips_procesado_at' => now()],
-            ['estado' => Estado::PROCESO->value, 'rips_procesado_at' => null, 'resultados_pdf_descargado_at' => now()],
-        ] as $cambios) {
-            $this->procedimiento->forceFill($cambios)->save();
-            $this->actingAs($this->prestador)->postJson(route('anulaciones.store', $this->procedimiento), ['motivo' => 'Motivo'])
-                ->assertUnprocessable()->assertJsonValidationErrors('motivo');
-        }
-        $this->assertDatabaseCount('solicitudes_anulacion', 0);
     }
 
     public function test_no_aprueba_si_el_examen_termino_despues_de_solicitar_la_anulacion(): void
     {
-        $this->enviarSolicitud();
+        $this->crearSolicitudHistorica();
         $solicitud = SolicitudAnulacion::sole();
         $this->procedimiento->resultado()->create([
             'parametro_id' => $this->procedimiento->examen->parametros()->first()->id, 'posicion' => 1, 'resultado' => '12',
@@ -179,7 +130,7 @@ class SolicitudesAnulacionTest extends TestCase
             'estado' => Estado::ANULADO->value, 'observacion' => 'Anulación directa',
         ])->assertForbidden();
         $this->assertSame(Estado::PROCESO->value, $this->procedimiento->fresh()->estado);
-        $this->enviarSolicitud();
+        $this->crearSolicitudHistorica();
         $this->actingAs($this->admin)->patch(route('anulaciones.resolver', SolicitudAnulacion::sole()), ['decision' => 'aprobar'])->assertRedirect();
         $this->actingAs($this->prestador)->patchJson(route('procedimientos.observaciones', $this->procedimiento), [
             'estado' => Estado::PROCESO->value, 'observacion' => 'Reabrir',
@@ -187,10 +138,14 @@ class SolicitudesAnulacionTest extends TestCase
         $this->assertSame(Estado::ANULADO->value, $this->procedimiento->fresh()->estado);
     }
 
-    private function enviarSolicitud(): void
+    private function crearSolicitudHistorica(): void
     {
-        $this->actingAs($this->prestador)->post(route('anulaciones.store', $this->procedimiento), ['motivo' => 'Muestra insuficiente'])
-            ->assertRedirect(route('anulaciones.create', $this->procedimiento));
+        $this->procedimiento->solicitudesAnulacion()->create([
+            'sede_id' => $this->sede->id,
+            'solicitante_id' => $this->prestador->id,
+            'motivo' => 'Muestra insuficiente',
+            'estado' => 'pendiente',
+        ]);
     }
 
     private function usuario(string $rol): User

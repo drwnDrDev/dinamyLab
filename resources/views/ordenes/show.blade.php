@@ -223,7 +223,7 @@
                                     @method('PATCH')
                                     <label for="estado-remision-{{ $remision->id }}" class="sr-only">Estado de {{ $remision->nombre }}</label>
                                     <select id="estado-remision-{{ $remision->id }}" name="estado" class="estado-select">
-                                        @foreach (\App\Estado::cases() as $estado)
+                                        @foreach ($remision->estadosPermitidos() as $estado)
                                             <option value="{{ $estado->value }}" @selected($remision->estado === $estado)>{{ ucfirst($estado->nombre()) }}</option>
                                         @endforeach
                                     </select>
@@ -321,7 +321,7 @@
                             return [`¿Anular la remisión ${nombre}?`, 'La remisión no se realizará.'];
                         }
                         if (finales.includes(estado) && completa === '1') {
-                            return [`La orden #${orden} quedará Completada`, 'Es lo último pendiente de la orden. Puedes revertirlo después.'];
+                            return [`La orden #${orden} quedará Completada`, 'Es lo último pendiente de la orden. Las remisiones terminadas o entregadas no pueden volver a un estado anterior.'];
                         }
                         if (!finales.includes(estado) && reabre === '1') {
                             return [`La orden #${orden} volverá a Pendiente`, `La remisión ${nombre} dejará de contar como finalizada.`];

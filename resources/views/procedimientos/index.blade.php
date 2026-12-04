@@ -85,7 +85,6 @@
                             @if ($pendientesMuestra && $procedimiento->prioridad_muestra > 0)
                                 <x-status-badge tone="danger" class="mt-1">Urgente</x-status-badge>
                             @endif
-                            <x-solicitar-anulacion :procedimiento="$procedimiento" class="mt-2 text-xs" onclick="event.stopPropagation()" />
                         </td>
                         @if ($pendientesMuestra && auth()->user()->can('gestionar_procedimiento'))
                             <td onclick="event.stopPropagation()">

@@ -45,7 +45,7 @@ class ProcedimientoController extends Controller
             $query->when(! $request->user()->hasRole('admin'), fn ($query) => $query->where('sede_id', $sede->id))
                 ->where('estado', Estado::PROCESO->value)->orderByDesc('updated_at');
         }
-        $procedimientos = $query->with(['orden.paciente', 'examen', 'solicitudAnulacionPendiente'])
+        $procedimientos = $query->with(['orden.paciente', 'examen'])
             ->when($busqueda !== '', function ($query) use ($busqueda) {
                 $query->where(function ($query) use ($busqueda) {
                     $query->whereHas('orden', fn ($orden) => $orden->where('numero', 'like', "%{$busqueda}%")
@@ -138,9 +138,7 @@ class ProcedimientoController extends Controller
         abort_unless(request()->user()->hasRole('admin'), 403);
         ControlSede::autorizarProcedimiento(request(), $procedimiento);
         abort_if($procedimiento->bloqueadoPorRips(), 409, 'No se puede eliminar un procedimiento exportado a RIPS.');
-        $procedimiento->delete();
-
-        return redirect()->route('procedimientos')->with('success', 'Procedimiento eliminado correctamente.');
+        abort(409, 'Los exámenes solo se pueden quitar desde la edición de la orden, si el procedimiento no ha terminado.');
     }
 
     public function resultado()

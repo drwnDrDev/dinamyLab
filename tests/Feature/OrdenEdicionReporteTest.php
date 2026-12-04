@@ -371,6 +371,63 @@ it('impide quitar un procedimiento terminado y conserva sus resultados', functio
     expect($resultado->fresh())->not->toBeNull();
 });
 
+it('quita los exámenes sin terminar desde la edición de la orden', function (Estado $estado) {
+    $examen = Examen::factory()->create(['valor' => 100]);
+    $nuevo = Examen::factory()->create(['valor' => 50]);
+    $orden = crearOrdenParaEdicion($this, $examen, $estado->value);
+    $procedimiento = $orden->procedimientos()->sole();
+
+    $this->actingAs($this->user)->put(route('ordenes.update', $orden), [
+        'examenes' => [$examen->id => 0],
+        'examenes_nuevos' => [['id' => $nuevo->id, 'cantidad' => 1]],
+        'abono' => 0,
+    ])->assertRedirect(route('ordenes.show', $orden))->assertSessionHasNoErrors();
+
+    $this->assertSoftDeleted($procedimiento);
+    expect($orden->examenes()->pluck('examenes.id')->all())->toBe([$nuevo->id])
+        ->and($orden->procedimientos()->sole()->examen_id)->toBe($nuevo->id)
+        ->and($orden->fresh()->total)->toBe('50.00');
+})->with([Estado::PENDIENTE, Estado::MUESTRA, Estado::PROCESO]);
+
+it('conserva procedimientos finalizados aunque no tengan resultados', function (Estado $estado) {
+    $examen = Examen::factory()->create();
+    $orden = crearOrdenParaEdicion($this, $examen, $estado->value);
+    $procedimiento = $orden->procedimientos()->sole();
+
+    $this->actingAs($this->user)->putJson(route('ordenes.update', $orden), [
+        'examenes' => [$examen->id => 0], 'abono' => 0,
+    ])->assertUnprocessable()->assertJsonValidationErrors("examenes.{$examen->id}");
+
+    $this->assertNotSoftDeleted($procedimiento);
+    expect($orden->examenes()->sole()->pivot->cantidad)->toBe(1);
+
+    $respuesta = $this->get(route('ordenes.edit', $orden))->assertOk();
+    $dom = new \DOMDocument;
+    @$dom->loadHTML($respuesta->getContent());
+    $xpath = new \DOMXPath($dom);
+    expect($xpath->query('//input[@name="examenes['.$examen->id.']"]')->item(0)->getAttribute('min'))->toBe('1');
+})->with([Estado::TERMINADO, Estado::ENTREGADO]);
+
+it('reduce la cantidad quitando solo el procedimiento sin terminar del mismo examen', function () {
+    $examen = Examen::factory()->create(['valor' => 100]);
+    $orden = crearOrdenParaEdicion($this, $examen, Estado::TERMINADO->value);
+    $terminado = $orden->procedimientos()->sole();
+    $pendiente = $terminado->replicate();
+    $pendiente->estado = Estado::PROCESO->value;
+    $pendiente->save();
+    $orden->examenes()->updateExistingPivot($examen->id, ['cantidad' => 2]);
+
+    $this->actingAs($this->user)->put(route('ordenes.update', $orden), [
+        'examenes' => [$examen->id => 1], 'abono' => 0,
+    ])->assertRedirect(route('ordenes.show', $orden))->assertSessionHasNoErrors();
+
+    $this->assertNotSoftDeleted($terminado);
+    $this->assertSoftDeleted($pendiente);
+    expect($orden->procedimientos()->sole()->id)->toBe($terminado->id)
+        ->and($orden->examenes()->sole()->pivot->cantidad)->toBe(1)
+        ->and($orden->fresh()->total)->toBe('100.00');
+});
+
 it('muestra el reporte agrupado de una orden', function () {
     $examen = Examen::factory()->create();
     $this->sede->empresa->update([
@@ -935,7 +992,7 @@ it('reserva el destino de remisiones al personal y conserva el examen en el tick
     ['paciente', false],
 ]);
 
-it('espera a las remisiones y reabre la orden cuando una vuelve a pendiente', function () {
+it('espera a las remisiones y conserva el cierre cuando quedan terminadas', function () {
     $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), Estado::TERMINADO->value);
     expect($orden->fresh()->terminada)->not->toBeNull();
     $remision = $orden->remisiones()->create([
@@ -944,8 +1001,10 @@ it('espera a las remisiones y reabre la orden cuando una vuelve a pendiente', fu
     expect($orden->fresh()->terminada)->toBeNull();
     $remision->update(['estado' => Estado::TERMINADO]);
     expect($orden->fresh()->terminada)->not->toBeNull();
-    $remision->update(['estado' => Estado::PROCESO]);
-    expect($orden->fresh()->terminada)->toBeNull();
+    expect(fn () => $remision->update(['estado' => Estado::PROCESO]))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect($remision->fresh()->estado)->toBe(Estado::TERMINADO);
+    expect($orden->fresh()->terminada)->not->toBeNull();
     $remision->delete();
     expect($orden->fresh()->terminada)->not->toBeNull();
 });
@@ -972,16 +1031,77 @@ it('permite controlar las remisiones desde el detalle y sincroniza el cierre', f
     $this->actingAs($this->user)->get(route('ordenes.show', $orden))
         ->assertOk()->assertSee($url, false)->assertSee('0 de 1 finalizadas');
 
-    foreach ([Estado::MUESTRA, Estado::PROCESO, Estado::TERMINADO] as $estado) {
+    foreach ([Estado::MUESTRA, Estado::PROCESO, Estado::TERMINADO, Estado::ENTREGADO] as $estado) {
         $this->patch($url, ['estado' => $estado->value])->assertRedirect(route('ordenes.show', $orden));
         expect($remision->fresh()->estado)->toBe($estado);
     }
     expect($orden->fresh()->terminada)->not->toBeNull();
     $this->get(route('ordenes.show', $orden))->assertSee('1 de 1 finalizadas');
-    $this->patch($url, ['estado' => Estado::PENDIENTE->value])->assertRedirect();
-    expect($orden->fresh()->terminada)->toBeNull();
+    $this->patch($url, ['estado' => Estado::PENDIENTE->value])->assertSessionHasErrors('estado');
+    expect($orden->fresh()->terminada)->not->toBeNull();
     $this->patch($url, ['estado' => 'inexistente'])->assertSessionHasErrors('estado');
 });
+
+it('bloquea retrocesos de remisiones desde el detalle y la edición de la orden', function (Estado $actual, Estado $anterior) {
+    $examen = Examen::factory()->create(['valor' => 100]);
+    $orden = crearOrdenParaEdicion($this, $examen, Estado::TERMINADO->value);
+    $remision = $orden->remisiones()->create([
+        'cup' => '903895', 'nombre' => 'Creatinina remitida', 'valor' => 20000,
+        'destino' => 'Laboratorio externo', 'estado' => $actual,
+    ]);
+    $terminada = $orden->fresh()->terminada;
+
+    $this->actingAs($this->user)->patchJson(route('ordenes.remisiones.estado', [$orden, $remision]), [
+        'estado' => $anterior->value,
+    ])->assertUnprocessable()->assertJsonValidationErrors('estado');
+    $this->putJson(route('ordenes.update', $orden), [
+        'examenes' => [$examen->id => 2],
+        'remisiones' => [['id' => $remision->id, 'destino' => 'Otro laboratorio', 'estado' => $anterior->value]],
+        'abono' => 0,
+    ])->assertUnprocessable()->assertJsonValidationErrors('estado');
+
+    expect($remision->fresh()->estado)->toBe($actual)
+        ->and($remision->fresh()->destino)->toBe('Laboratorio externo')
+        ->and($orden->procedimientos()->count())->toBe(1)
+        ->and($orden->examenes()->sole()->pivot->cantidad)->toBe(1)
+        ->and($orden->fresh()->terminada->equalTo($terminada))->toBeTrue();
+
+    foreach (['ordenes.show', 'ordenes.edit'] as $vista) {
+        $respuesta = $this->get(route($vista, $orden))->assertOk();
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($respuesta->getContent());
+        $xpath = new \DOMXPath($dom);
+        $selector = $vista === 'ordenes.show' ? 'estado' : "remisiones[{$remision->id}][estado]";
+        expect($xpath->query('//select[@name="'.$selector.'"]/option[@value="'.$anterior->value.'"]')->length)->toBe(0);
+    }
+})->with([
+    [Estado::TERMINADO, Estado::PENDIENTE],
+    [Estado::TERMINADO, Estado::MUESTRA],
+    [Estado::TERMINADO, Estado::PROCESO],
+    [Estado::ENTREGADO, Estado::PENDIENTE],
+    [Estado::ENTREGADO, Estado::MUESTRA],
+    [Estado::ENTREGADO, Estado::PROCESO],
+    [Estado::ENTREGADO, Estado::TERMINADO],
+]);
+
+it('permite guardar una remisión finalizada conservando su estado', function (Estado $estado) {
+    $examen = Examen::factory()->create(['valor' => 100]);
+    $orden = crearOrdenParaEdicion($this, $examen, Estado::TERMINADO->value);
+    $remision = $orden->remisiones()->create([
+        'cup' => '903895', 'nombre' => 'Creatinina remitida', 'valor' => 20000,
+        'destino' => 'Laboratorio externo', 'estado' => $estado,
+    ]);
+
+    $this->actingAs($this->user)->put(route('ordenes.update', $orden), [
+        'examenes' => [$examen->id => 1],
+        'remisiones' => [['id' => $remision->id, 'destino' => 'Otro laboratorio', 'estado' => $estado->value]],
+        'abono' => 0,
+    ])->assertRedirect(route('ordenes.show', $orden))->assertSessionHasNoErrors();
+
+    expect($remision->fresh()->estado)->toBe($estado)
+        ->and($remision->fresh()->destino)->toBe('Otro laboratorio')
+        ->and($orden->fresh()->terminada)->not->toBeNull();
+})->with([Estado::TERMINADO, Estado::ENTREGADO]);
 
 it('rechaza cambiar una remision de otra orden o sede y exige permiso', function () {
     $orden = crearOrdenParaEdicion($this, Examen::factory()->create());

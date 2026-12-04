@@ -35,7 +35,7 @@
                             <div class="flex flex-wrap items-center gap-3 text-sm">
                                 <span>Estado del examen: <x-status-badge :estado="$procedimiento->estado" /></span>
                                 @unless ($procedimiento->trashed())
-                                    <a href="{{ $esAdmin ? route('procedimientos.show', $procedimiento) : route('anulaciones.create', $procedimiento) }}" class="font-semibold text-primary hover:underline dark:text-cyan-300">Ver examen y solicitud</a>
+                                    <a href="{{ route('procedimientos.show', $procedimiento) }}" class="font-semibold text-primary hover:underline dark:text-cyan-300">Ver examen y solicitud</a>
                                 @endunless
                             </div>
                         @endif

@@ -14,8 +14,6 @@ class ProcedimientosController extends Controller
         abort_unless($request->user()->hasRole('admin'), 403);
         ControlSede::autorizarProcedimiento($request, $procedimiento);
         abort_if($procedimiento->bloqueadoPorRips(), 409, 'No se puede eliminar un procedimiento exportado a RIPS.');
-        $procedimiento->delete();
-
-        return response()->json(['message' => 'Procedimiento eliminado correctamente.'], 200);
+        abort(409, 'Los exámenes solo se pueden quitar desde la edición de la orden, si el procedimiento no ha terminado.');
     }
 }

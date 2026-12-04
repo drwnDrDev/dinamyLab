@@ -222,11 +222,6 @@ const ResultadosLote = ({ action, initialMuestras }) => {
                                                         <span className="block text-xs text-text dark:text-gray-300">{muestra.fecha}</span>
                                                     </span>
                                                 </label>
-                                                <a href={muestra.url_anulacion} target="_blank" rel="noopener noreferrer"
-                                                    className="ml-6 mt-2 inline-block text-xs font-semibold text-primary hover:underline dark:text-cyan-300">
-                                                    {muestra.anulacion_pendiente ? 'Ver solicitud de anulación' : 'Solicitar anulación'}
-                                                    <span className="sr-only"> (abre otra pestaña)</span>
-                                                </a>
                                             </th>
                                             {parametros.map(parametro => {
                                                 const datosParametro = muestra.parametros.find(item => item.id === parametro.id) ?? parametro;

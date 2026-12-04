@@ -89,7 +89,7 @@ class ExamenController extends Controller
             ->where('sede_id', $sede->id)
             ->where('estado', Estado::PROCESO->value)
             ->whereDoesntHave('resultado')
-            ->with(['orden.paciente.tipo_documento', 'solicitudAnulacionPendiente'])
+            ->with('orden.paciente.tipo_documento')
             ->orderBy('fecha')
             ->paginate(25)
             ->withQueryString();
@@ -123,8 +123,6 @@ class ExamenController extends Controller
                 'paciente' => $paciente->nombreCompleto(),
                 'documento' => ($paciente->tipo_documento?->cod_rips ?? '').$paciente->numero_documento,
                 'fecha' => $procedimiento->fecha?->format('d/m/Y H:i'),
-                'url_anulacion' => route('anulaciones.create', $procedimiento),
-                'anulacion_pendiente' => $procedimiento->solicitudAnulacionPendiente !== null,
                 'parametros' => $parametros,
             ];
         })->values();

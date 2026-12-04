@@ -71,11 +71,11 @@
             </x-nav-link>
         @endrole
 
-        @if (auth()->user()->hasAnyRole(['admin', 'prestador']))
+        @role('admin')
             <x-nav-link :href="route('anulaciones.index')" icono="procedimientos" :active="request()->routeIs('anulaciones.*')">
                 Anulaciones
             </x-nav-link>
-        @endif
+        @endrole
 
         @role('admin')
             <x-nav-link :href="route('caja')" icono="caja" :active="request()->routeIs('caja*')">
