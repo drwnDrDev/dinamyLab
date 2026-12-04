@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Cargo;
-use App\Estado;
 use App\Models\Orden;
 use App\Models\Procedimiento;
 use App\Models\Sede;
@@ -28,8 +27,7 @@ class ConstruirReporteResultados
 
         $procedimientos = Procedimiento::query()
             ->where('orden_id', $orden->id)
-            ->whereIn('estado', [Estado::TERMINADO->value, Estado::ENTREGADO->value])
-            ->whereHas('resultado')
+            ->conResultadosPublicados()
             ->with(['examen', 'empleado.user'])
             ->orderBy('id')
             ->get();

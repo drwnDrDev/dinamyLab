@@ -625,7 +625,7 @@ class PermissionProfilesTest extends TestCase
         $this->assertNotNull($orden->fresh()->terminada);
     }
 
-    public function test_agente_es_redirigido_al_dashboard_con_alerta_si_el_resultado_esta_vacio_o_incompleto(): void
+    public function test_agente_consulta_finalizados_sin_resultados_pero_no_abre_resultados_en_proceso(): void
     {
         $examen = Examen::factory()->create();
         $orden = $this->crearOrden(Persona::factory()->create(), $this->sede, $this->prestador);
@@ -638,6 +638,11 @@ class PermissionProfilesTest extends TestCase
 
         foreach ([Estado::PROCESO->value, Estado::TERMINADO->value, Estado::ENTREGADO->value] as $estado) {
             $procedimiento->update(['estado' => $estado]);
+            if ($estado !== Estado::PROCESO->value) {
+                $this->get(route('procedimientos.show', $procedimiento))->assertOk()->assertDontSee('Cambiar estado');
+                $this->get(route('resultados.show', $procedimiento))->assertRedirect(route('procedimientos.show', $procedimiento));
+                continue;
+            }
             foreach (['procedimientos.show', 'resultados.show'] as $ruta) {
                 $this->get(route($ruta, $procedimiento))->assertRedirect(route('dashboard'))
                     ->assertSessionHas('warning', 'No tienes permisos para crear o completar resultados de este procedimiento.');
@@ -646,7 +651,7 @@ class PermissionProfilesTest extends TestCase
         $resultado = Resultado::create([
             'procedimiento_id' => $procedimiento->id, 'parametro_id' => $parametro->id, 'resultado' => '   ',
         ]);
-        $this->get(route('procedimientos.show', $procedimiento))->assertRedirect(route('dashboard'));
+        $this->get(route('procedimientos.show', $procedimiento))->assertOk();
         $resultado->update(['resultado' => '13.5']);
         $procedimiento->update(['estado' => Estado::PROCESO->value]);
         $this->get(route('procedimientos.show', $procedimiento))->assertRedirect(route('dashboard'));

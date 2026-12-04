@@ -21,6 +21,10 @@
             <x-status-badge :estado="$procedimiento->estado" />
         </div>
 
+        @if($procedimiento->terminado_manualmente_at)
+            <p class="mb-4 text-sm">Finalizado manualmente. Incluido para RIPS; sin resultado publicado para imprimir.</p>
+        @endif
+
         <section class="mb-6 rounded-lg border border-borders p-4">
             <h3 class="mb-3 text-base font-semibold">Información para la toma de muestra</h3>
             <dl class="grid gap-4 sm:grid-cols-2">
@@ -64,7 +68,7 @@
             </p>
         </section>
 
-        @can('ver_procedimiento')
+        @if(auth()->user()->can('ver_procedimiento') && !auth()->user()->hasRole('agente'))
             @if (! $procedimiento->bloqueadoPorRips() && ($procedimiento->estado !== \App\Estado::ANULADO->value || auth()->user()->hasRole('admin')))
                 <form action="{{ route('procedimientos.observaciones', $procedimiento) }}" method="POST" class="my-4 flex flex-wrap items-end gap-3 rounded-lg border border-borders p-4">
                     @csrf
@@ -82,6 +86,17 @@
                             @endforeach
                         </select>
                     </label>
+                    @if(auth()->user()->hasRole('admin') && !$procedimiento->empleado_id)
+                        <label class="min-w-52 flex-1 text-sm font-medium">Profesional responsable si termina o entrega
+                            <select name="empleado_id" class="mt-1 w-full rounded-md border border-borders px-3 py-2">
+                                <option value="">Seleccionar profesional</option>
+                                @foreach($profesionalesRips as $profesionalRips)
+                                    <option value="{{ $profesionalRips->id }}">{{ $profesionalRips->user->name }}</option>
+                                @endforeach
+                            </select>
+                            @error('empleado_id')<span role="alert">{{ $message }}</span>@enderror
+                        </label>
+                    @endif
                     <label class="min-w-52 flex-[2] text-sm font-medium">
                         Observación del cambio
                         <input name="observacion" value="{{ old('observacion') }}" required maxlength="255" class="mt-1 w-full rounded-md border border-borders px-3 py-2">
@@ -96,7 +111,7 @@
             @else
                 <p class="my-4 text-sm">Este examen fue anulado. Solo administración puede modificar su estado.</p>
             @endif
-        @endcan
+        @endif
 
         @if ($procedimiento->observaciones->isNotEmpty())
             <section class="my-6">

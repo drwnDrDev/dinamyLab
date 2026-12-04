@@ -49,7 +49,7 @@ class ActividadController extends Controller
             && ($datos['expira'] ?? 0) >= now()->timestamp, 403);
         $ids = $datos['procedimientos'] ?? [];
         abort_if(empty($ids), 422);
-        $procedimientos = Procedimiento::whereKey($ids)->whereHas('resultado')->get();
+        $procedimientos = Procedimiento::whereKey($ids)->conResultadosPublicados()->get();
         abort_unless($procedimientos->count() === count($ids), 403);
         foreach ($procedimientos as $procedimiento) {
             ControlSede::autorizarProcedimiento($request, $procedimiento);
