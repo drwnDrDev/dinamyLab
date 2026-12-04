@@ -20,6 +20,7 @@ class Orden extends Model
         'abono',
         'user_id',
         'total',
+        'descuento',
         'orden_origen_id',
     ];
 
@@ -28,12 +29,22 @@ class Orden extends Model
         return [
             'abono' => 'decimal:2',
             'total' => 'decimal:2',
+            'descuento' => 'decimal:2',
             'terminada' => 'datetime',
         ];
     }
     public function paciente()
     {
         return $this->belongsTo(Persona::class, 'paciente_id');
+    }
+
+    public function getTotalPagarAttribute(): string
+    {
+        // total conserva el subtotal histórico; descuento es un importe en pesos.
+        $centavos = (int) round((float) $this->total * 100)
+            - (int) round((float) $this->descuento * 100);
+
+        return number_format($centavos / 100, 2, '.', '');
     }
 
     public function facturas()

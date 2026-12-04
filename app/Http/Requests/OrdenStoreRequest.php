@@ -37,6 +37,8 @@ class OrdenStoreRequest extends FormRequest
             'examenes.*.cantidad' => 'required|integer|min:1',
             'acompaniante_id' => 'nullable|exists:personas,id',
             'observaciones' => 'nullable|string|max:1000',
+            'descuento' => 'nullable|numeric|min:0|decimal:0,2|max:99999999.99',
+            'abono' => 'nullable|numeric|min:0|decimal:0,2|max:99999999.99',
 
         ];
     }

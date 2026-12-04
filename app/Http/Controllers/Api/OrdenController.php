@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Examen;
 use App\Models\Orden;
 use App\Services\ControlSede;
+use App\Services\CalcularPagoOrden;
 use App\Services\PrepararRemision;
 use App\Services\SugerirNumeroOrden;
 use Illuminate\Http\Request;
@@ -55,7 +56,8 @@ class OrdenController extends Controller
             'examenes.*.id' => 'required|exists:examenes,id',
             'examenes.*.cantidad' => 'required|integer|min:1',
             'remisiones' => 'sometimes|array',
-            'abono' => 'nullable|numeric|min:0',
+            'abono' => 'nullable|numeric|min:0|decimal:0,2|max:99999999.99',
+            'descuento' => 'nullable|numeric|min:0|decimal:0,2|max:99999999.99',
         ] + PrepararRemision::reglas('remisiones');
 
         if (empty($request->input('remisiones'))) {
@@ -84,16 +86,10 @@ class OrdenController extends Controller
         );
         $totalRemisiones = collect($remisiones)->sum('valor');
         $total = $totalExamenes + $totalRemisiones;
-        $abono = $validated['abono'] ?? 0;
-
-        if ($abono > $total) {
-            throw ValidationException::withMessages([
-                'abono' => 'El abono no puede ser mayor que el total de la orden.',
-            ]);
-        }
+        $pago = CalcularPagoOrden::calcular($total, $validated['descuento'] ?? 0, $validated['abono'] ?? 0);
 
         $usuario = Auth::user();
-        $ordenCreada = DB::transaction(function () use ($usuario, $validated, $examenes, $remisiones, $total, $abono, $sede) {
+        $ordenCreada = DB::transaction(function () use ($usuario, $validated, $examenes, $remisiones, $total, $pago, $sede) {
             // Crear la orden médica
             $orden = Orden::create([
                 'sede_id' => $sede->id,
@@ -102,7 +98,8 @@ class OrdenController extends Controller
                 'paciente_id' => $validated['paciente_id'],
                 'codigo_recaudo' => '05', // Consulta externa
                 'observaciones' => $validated['observaciones'] ?? null,
-                'abono' => $abono,
+                'abono' => $pago['abono'],
+                'descuento' => $pago['descuento'],
                 'total' => $total,
             ]);
 
@@ -148,7 +145,7 @@ class OrdenController extends Controller
 
         });
 
-        return response()->json(['message' => 'Orden creada correctamente.', 'data' => $ordenCreada], 201);
+        return response()->json(['message' => 'Orden creada correctamente.', 'data' => $ordenCreada->append('total_pagar')], 201);
 
 
     }
@@ -166,7 +163,7 @@ class OrdenController extends Controller
         ControlSede::autorizarOrden(request(), $orden);
         $orden->load(['paciente', 'procedimientos.examen', 'remisiones.ipsExterna']);
 
-        return response()->json($orden);
+        return response()->json($orden->append('total_pagar'));
     }
 
     /**

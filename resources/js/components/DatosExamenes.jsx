@@ -25,6 +25,8 @@ const DatosExamenes = ({
   onRemisionesUpdate,
   persona,
   onChangeValores,
+  abono = 0,
+  descuento = 0,
   onGuardandoRemisionChange,
   examenesExistentes = [],
   remisionesExistentes = [],
@@ -378,10 +380,12 @@ const DatosExamenes = ({
           onCantidadChange={handleCantidadChange}
           onChangeValores={onChangeValores}
           mostrarResumen={mostrarResumen}
+          abonoInicial={abono}
+          descuentoInicial={descuento}
         />
       )}
       {formExamenes.length === 0 && remisiones.length > 0 && (
-        <TablaExamenes examenes={[]} remisiones={remisiones} onChangeValores={onChangeValores} mostrarResumen={mostrarResumen} />
+        <TablaExamenes examenes={[]} remisiones={remisiones} onChangeValores={onChangeValores} mostrarResumen={mostrarResumen} abonoInicial={abono} descuentoInicial={descuento} />
       )}
 
       {isModalOpen && (
