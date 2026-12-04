@@ -1,6 +1,6 @@
 # Índice de documentación
 
-**Actualizado:** 2026-11-29. Documentos que coinciden con el código revisado en esta rama.
+**Actualizado:** 2026-12-03. Documentos que coinciden con el código revisado en esta rama.
 
 ## Documentos vigentes
 
@@ -16,6 +16,8 @@
 | [ENTORNO_DOCKER_WSL.md](./ENTORNO_DOCKER_WSL.md) | Montar el entorno local con WSL 2 + Docker Compose. |
 | [DESPLIEGUE_INSTANCIAS.md](./DESPLIEGUE_INSTANCIAS.md) | Runbook de cPanel: una instancia por cliente, migraciones, operación. |
 | [BACKUPS_BD.md](./BACKUPS_BD.md) | Backups diarios de MySQL, retención, activación en Docker/cPanel y restauración. |
+| [RESTAURACION_BD.md](./RESTAURACION_BD.md) | Prueba de borrado y restauración en un contenedor temporal, verificación de datos y solución de archivos de 0 bytes. |
+| [IMPORTACION_LEGADO.md](./IMPORTACION_LEGADO.md) | Normalización de operaciones antiguas, pendientes privados y reemplazo con respaldo y protección de catálogos. |
 | [CLAUDE.md](./CLAUDE.md) | Instrucciones internas para Claude Code; no es documentación de usuario. |
 
 ## Diseño y planes

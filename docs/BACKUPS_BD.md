@@ -134,6 +134,11 @@ respaldo.
 
 ## Verificar y restaurar
 
+Para una prueba completa de borrado y recuperación en un contenedor temporal,
+seguir el [manual de restauración de la base de datos](./RESTAURACION_BD.md).
+Incluye la preparación de `/tmp`, la selección del respaldo y la solución al
+error de archivos de 0 bytes.
+
 Comprobar la integridad de una copia, sin imprimir datos de pacientes:
 
 ```bash
