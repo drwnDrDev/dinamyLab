@@ -7,6 +7,9 @@
             ->values();
         $examenesListos = $procedimientosVisibles->filter(fn ($procedimiento) => in_array($procedimiento->estado, $finales, true))->count();
         $avanceExamenes = $procedimientosVisibles->count() > 0 ? round($examenesListos / $procedimientosVisibles->count() * 100) : 0;
+        $puedeProcesarResultados = auth()->user()->hasRole('prestador')
+            && ! auth()->user()->hasRole('admin')
+            && auth()->user()->can('registrar_resultado');
         $remisionesFinalizadas = $orden->remisiones->filter(fn ($remision) => in_array($remision->estado, [\App\Estado::TERMINADO, \App\Estado::ENTREGADO, \App\Estado::ANULADO], true))->count();
         $totalOrden = $orden->total - $orden->descuento;
         $saldo = $totalOrden - $orden->abono;
@@ -124,34 +127,65 @@
                     </div>
                 @endif
             </div>
-            <x-index.table class="min-w-[520px]">
+            <x-input-error :messages="$errors->get('estado_actual')" class="px-4 py-2" />
+            <x-index.table class="min-w-[680px]">
                 <x-slot name="head">
                     <th scope="col" class="w-10 !pr-0"><span class="sr-only">Número</span></th>
                     <th scope="col">Examen</th>
                     <th scope="col" class="w-40">Toma</th>
                     <th scope="col" class="w-36">Estado</th>
-                    <th scope="col" class="w-10"><span class="sr-only">Abrir</span></th>
+                    <th scope="col" class="w-48">Resultado</th>
                 </x-slot>
 
                 @forelse ($procedimientosVisibles as $procedimiento)
                     @php
-                        $urlProcedimiento = auth()->user()->can('ver_resultado')
-                            ? route('resultados.show', $procedimiento)
-                            : route('procedimientos.show', $procedimiento);
+                        $resultadoPublicado = $procedimiento->tieneResultadosPublicados();
+                        $estadoFinal = in_array($procedimiento->estado, $finales, true);
+                        $siguienteEstado = \App\Estado::tryFrom($procedimiento->estado)?->siguiente();
+                        $puedeAvanzar = $siguienteEstado !== null && ! $procedimiento->bloqueadoPorRips();
                     @endphp
-                    <tr data-url="{{ $urlProcedimiento }}" onclick="window.location.href=this.dataset.url">
+                    <tr>
                         <td class="!pr-0 text-[13px] tabular-nums text-slate-400">{{ $loop->iteration }}</td>
-                        <td><a href="{{ $urlProcedimiento }}" class="font-semibold text-text hover:text-primary-strong dark:text-slate-50">{{ $procedimiento->examen->nombre }}</a></td>
+                        <td>
+                            @if ($puedeProcesarResultados)
+                                <a href="{{ route('examenes.lote', $procedimiento->examen) }}" class="font-semibold text-text hover:text-primary-strong dark:text-slate-50">
+                                    {{ $procedimiento->examen->nombre }}
+                                    <span class="block text-xs font-normal text-primary-strong">Procesar por lote</span>
+                                </a>
+                            @else
+                                <span class="font-semibold text-text dark:text-slate-50">{{ $procedimiento->examen->nombre }}</span>
+                            @endif
+                        </td>
                         <td class="tabular-nums text-slate-600 dark:text-slate-300">
                             {{ $procedimiento->fecha->format('d/m/Y') }}
                             <span class="text-[13px] text-muted dark:text-slate-400">{{ $procedimiento->fecha->format('H:i') }}</span>
                         </td>
-                        <td><x-status-badge :estado="$procedimiento->estado" /></td>
-                        <td class="text-right">
+                        <td>
                             @can('gestionar_procedimiento')
-                                <a href="{{ route('procedimientos.show', $procedimiento) }}" class="mr-2 text-xs font-semibold text-primary-strong hover:underline">Gestionar</a>
+                                <form method="POST" action="{{ route('procedimientos.avanzar-estado', $procedimiento) }}"
+                                    data-procedimiento-estado data-avanzar="{{ $puedeAvanzar ? '1' : '0' }}"
+                                    data-url="{{ route('procedimientos.show', $procedimiento) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="estado_actual" value="{{ $procedimiento->estado }}">
+                                    <button type="button" data-estado-boton class="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-strong disabled:opacity-50"
+                                        title="{{ $puedeAvanzar ? 'Clic para pasar a '.$siguienteEstado->nombre().'. Doble clic para abrir el procedimiento.' : 'Doble clic para abrir el procedimiento.'.($procedimiento->bloqueadoPorRips() ? ' Estado bloqueado por RIPS.' : '') }}"
+                                        aria-label="{{ ucfirst($procedimiento->estado) }}. {{ $puedeAvanzar ? 'Avanzar a '.$siguienteEstado->nombre().'. ' : '' }}Doble clic para abrir el procedimiento.">
+                                        <x-status-badge :estado="$procedimiento->estado" />
+                                    </button>
+                                </form>
+                            @else
+                                <x-status-badge :estado="$procedimiento->estado" />
                             @endcan
-                            <x-index.chevron />
+                        </td>
+                        <td class="space-x-2">
+                            @if ($resultadoPublicado && auth()->user()->can('ver_resultado'))
+                                <a href="{{ route('resultados.show', $procedimiento) }}" class="text-xs font-semibold text-primary-strong hover:underline">Ver resultado</a>
+                            @elseif ($puedeProcesarResultados && ! $estadoFinal)
+                                <a href="{{ route('resultados.create', $procedimiento) }}" class="text-xs font-semibold text-primary-strong hover:underline">Procesar</a>
+                            @elseif (auth()->user()->can('ver_resultado'))
+                                <span class="text-xs text-muted dark:text-slate-400">No disponible</span>
+                            @endif
                         </td>
                     </tr>
                 @empty
@@ -189,7 +223,7 @@
                                     @method('PATCH')
                                     <label for="estado-remision-{{ $remision->id }}" class="sr-only">Estado de {{ $remision->nombre }}</label>
                                     <select id="estado-remision-{{ $remision->id }}" name="estado" class="estado-select">
-                                        @foreach (\App\Estado::cases() as $estado)
+                                        @foreach ($remision->estadosPermitidos() as $estado)
                                             <option value="{{ $estado->value }}" @selected($remision->estado === $estado)>{{ ucfirst($estado->nombre()) }}</option>
                                         @endforeach
                                     </select>
@@ -287,7 +321,7 @@
                             return [`¿Anular la remisión ${nombre}?`, 'La remisión no se realizará.'];
                         }
                         if (finales.includes(estado) && completa === '1') {
-                            return [`La orden #${orden} quedará Completada`, 'Es lo último pendiente de la orden. Puedes revertirlo después.'];
+                            return [`La orden #${orden} quedará Completada`, 'Es lo último pendiente de la orden. Las remisiones terminadas o entregadas no pueden volver a un estado anterior.'];
                         }
                         if (!finales.includes(estado) && reabre === '1') {
                             return [`La orden #${orden} volverá a Pendiente`, `La remisión ${nombre} dejará de contar como finalizada.`];

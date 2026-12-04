@@ -22,11 +22,12 @@
                 </x-index.filter-bar>
             </x-slot>
 
-            <x-index.table class="min-w-[560px]">
+            <x-index.table class="min-w-[740px]">
                 <x-slot name="head">
                     <th scope="col" class="w-28">Orden</th>
                     <th scope="col">Paciente</th>
                     <th scope="col" class="w-48">Exámenes</th>
+                    <th scope="col" class="w-48">Remisiones</th>
                     <th scope="col" class="w-32">Fecha</th>
                     <th scope="col" class="w-36">Estado</th>
                     <th scope="col" class="w-10"><span class="sr-only">Abrir</span></th>
@@ -37,6 +38,9 @@
                         $total = $orden->procedimientos_count;
                         $listos = $orden->procedimientos_listos_count;
                         $avance = $total > 0 ? round($listos / $total * 100) : 0;
+                        $totalRemisiones = $orden->remisiones_count;
+                        $remisionesListas = $orden->remisiones_listas_count;
+                        $avanceRemisiones = $totalRemisiones > 0 ? round($remisionesListas / $totalRemisiones * 100) : 0;
                     @endphp
                     <tr data-url="{{ route('ordenes.show', $orden) }}" onclick="window.location.href=this.dataset.url">
                         <td>
@@ -47,12 +51,24 @@
                             <span class="cell-sub">{{ $orden->paciente->tipo_documento?->cod_rips }} {{ $orden->paciente->numero_documento }}</span>
                         </td>
                         <td>
-                            <span class="tabular-nums">{{ $total }} {{ $total === 1 ? 'examen' : 'exámenes' }}</span>
-                            <span class="text-[13px] text-muted dark:text-slate-400">· {{ $listos }} {{ $listos === 1 ? 'listo' : 'listos' }}</span>
-                            <span class="mt-1.5 block h-1 max-w-36 overflow-hidden rounded-full bg-secondary dark:bg-slate-800"
-                                role="progressbar" aria-label="Exámenes listos" aria-valuemin="0" aria-valuemax="{{ $total }}" aria-valuenow="{{ $listos }}">
-                                <span class="block h-1 rounded-full bg-primary-strong dark:bg-cyan-400" style="width: {{ $avance }}%"></span>
-                            </span>
+                            @if ($total > 0)
+                                <span class="tabular-nums">{{ $total }} {{ $total === 1 ? 'examen' : 'exámenes' }}</span>
+                                <span class="text-[13px] text-muted dark:text-slate-400">· {{ $listos }} {{ $listos === 1 ? 'listo' : 'listos' }}</span>
+                                <span class="mt-1.5 block h-1 max-w-36 overflow-hidden rounded-full bg-secondary dark:bg-slate-800"
+                                    role="progressbar" aria-label="Exámenes listos" aria-valuemin="0" aria-valuemax="{{ $total }}" aria-valuenow="{{ $listos }}">
+                                    <span class="block h-1 rounded-full bg-primary-strong dark:bg-cyan-400" style="width: {{ $avance }}%"></span>
+                                </span>
+                            @endif
+                        </td>
+                        <td>
+                            @if ($totalRemisiones > 0)
+                                <span class="tabular-nums">{{ $totalRemisiones }} {{ $totalRemisiones === 1 ? 'remisión' : 'remisiones' }}</span>
+                                <span class="text-[13px] text-muted dark:text-slate-400">· {{ $remisionesListas }} {{ $remisionesListas === 1 ? 'lista' : 'listas' }}</span>
+                                <span class="mt-1.5 block h-1 max-w-36 overflow-hidden rounded-full bg-secondary dark:bg-slate-800"
+                                    role="progressbar" aria-label="Remisiones listas" aria-valuemin="0" aria-valuemax="{{ $totalRemisiones }}" aria-valuenow="{{ $remisionesListas }}">
+                                    <span class="block h-1 rounded-full bg-primary-strong dark:bg-cyan-400" style="width: {{ $avanceRemisiones }}%"></span>
+                                </span>
+                            @endif
                         </td>
                         <td class="tabular-nums text-slate-600 dark:text-slate-300">{{ $orden->created_at->format('d/m/Y') }}</td>
                         <td>
@@ -65,7 +81,7 @@
                         <td class="text-right"><x-index.chevron /></td>
                     </tr>
                 @empty
-                    <x-index.empty-row colspan="6">No se encontraron órdenes.</x-index.empty-row>
+                    <x-index.empty-row colspan="7">No se encontraron órdenes.</x-index.empty-row>
                 @endforelse
             </x-index.table>
 

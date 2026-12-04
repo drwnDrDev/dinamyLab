@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdministracionController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\ConvenioController;
 use App\Http\Controllers\CodigoCupController;
 use App\Http\Controllers\CodigoDiagnosticoController;
@@ -16,6 +17,8 @@ use App\Http\Controllers\ResolucionController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\ExamenController;
 use App\Http\Controllers\SedeController;
+use App\Http\Controllers\SolicitudAnulacionController;
+use App\Http\Controllers\TurnoMuestraController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => auth()->check()
@@ -31,6 +34,10 @@ Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
+    Route::get('/anulaciones', [SolicitudAnulacionController::class, 'index'])
+        ->middleware('role:admin')->name('anulaciones.index');
+    Route::patch('/anulaciones/{solicitud}', [SolicitudAnulacionController::class, 'resolver'])
+        ->middleware('role:admin')->name('anulaciones.resolver');
     Route::get('/admin/actividad', [\App\Http\Controllers\ActividadController::class, 'index'])
         ->middleware('role:admin')->name('actividad.index');
     Route::post('/resultados/actividad/impresion', [\App\Http\Controllers\ActividadController::class, 'impresion'])
@@ -38,6 +45,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [EmpleadoController::class, 'select'])
         ->middleware('can:ver_persona')
         ->name('dashboard');
+    Route::get('/inicio/resumen', [EmpleadoController::class, 'resumenDashboard'])
+        ->middleware('can:ver_persona')
+        ->name('inicio.resumen');
     Route::get('/inicio', [EmpleadoController::class, 'dashboard'])
         ->middleware('can:ver_persona')
         ->name('inicio');
@@ -59,9 +69,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/personas/store', [PersonaController::class, 'store'])->name('personas.store');
     });
 
-    Route::middleware('can:editar_persona')->group(function () {
+    Route::middleware('role_or_permission:admin|editar_persona')->group(function () {
         Route::get('/personas/{persona}/edit', [PersonaController::class, 'edit'])->name('personas.edit');
         Route::put('/personas/{persona}', [PersonaController::class, 'update'])->name('personas.update');
+        Route::patch('/personas/{persona}/informacion/{campo}', [PersonaController::class, 'updateField'])
+            ->whereIn('campo', [
+                'primer_nombre', 'segundo_nombre', 'primer_apellido', 'segundo_apellido',
+                'fecha_nacimiento', 'sexo', 'tipo_documento_id', 'numero_documento',
+                'telefono', 'municipio_id', 'direccion', 'eps', 'tipo_afiliacion',
+            ])
+            ->name('personas.campo.update');
+        Route::patch('/personas/{persona}/telefonos/{telefono}', [PersonaController::class, 'updateTelefono'])
+            ->whereNumber('telefono')
+            ->name('personas.telefonos.update');
     });
 
     Route::delete('/personas/{persona}', [PersonaController::class, 'destroy'])
@@ -94,11 +114,20 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::patch('/procedimientos/{procedimiento}/estado', [ProcedimientoController::class, 'observaciones'])
-        ->middleware('can:gestionar_procedimiento')
+        ->middleware('can:ver_procedimiento')
         ->name('procedimientos.observaciones');
 
+    Route::middleware(['can:ver_procedimiento', 'can:gestionar_procedimiento'])->group(function () {
+        Route::patch('/procedimientos/{procedimiento}/avanzar-estado', [ProcedimientoController::class, 'avanzarEstado'])
+            ->name('procedimientos.avanzar-estado');
+        Route::patch('/procedimientos/{procedimiento}/prioridad-muestra', [TurnoMuestraController::class, 'prioridad'])
+            ->name('procedimientos.prioridad-muestra');
+        Route::patch('/procedimientos/{procedimiento}/atender-muestra', [TurnoMuestraController::class, 'atender'])
+            ->name('procedimientos.atender-muestra');
+    });
+
     Route::delete('/procedimientos/{procedimiento}', [ProcedimientoController::class, 'destroy'])
-        ->middleware('can:eliminar_procedimiento')
+        ->middleware('role:admin')
         ->name('procedimientos.destroy');
 
     Route::middleware('can:ver_resultado')->group(function () {
@@ -142,6 +171,12 @@ Route::middleware('auth')->group(function () {
         ->middleware('can:ver_examen')->name('sedes.show');
 
     Route::middleware(['verified', 'role:admin'])->group(function () {
+        Route::prefix('admin/backups')->name('backups.')->group(function () {
+            Route::get('/', [BackupController::class, 'index'])->name('index');
+            Route::post('/', [BackupController::class, 'store'])->middleware('throttle:3,1')->name('store');
+            Route::get('/{backup}/descargar', [BackupController::class, 'download'])->name('download');
+            Route::delete('/{backup}', [BackupController::class, 'destroy'])->name('destroy');
+        });
         Route::get('/caja', [AdministracionController::class, 'caja'])->name('caja');
         Route::get('parametros', [App\Http\Controllers\ParametroController::class, 'index'])->name('parametros.index');
         Route::get('admin/empresa', [App\Http\Controllers\EmpresaController::class, 'show'])->name('empresa.show');
@@ -174,6 +209,15 @@ Route::middleware('auth')->group(function () {
     Route::post('reportes/rips', [ProcedimientoController::class, 'json_rips'])
         ->middleware(['verified', 'can:ver_reportes'])
         ->name('descargar.rips');
+
+    Route::post('reportes/rips/cuv', [\App\Http\Controllers\RipsCuvController::class, 'store'])
+        ->middleware(['verified', 'can:ver_reportes'])
+        ->name('rips.cuv.store');
+
+    Route::middleware(['verified', 'can:ver_reportes'])->prefix('reportes/cuv')->name('reportes.cuv.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\RipsCuvController::class, 'index'])->name('index');
+        Route::get('/{envio}', [\App\Http\Controllers\RipsCuvController::class, 'show'])->whereNumber('envio')->name('show');
+    });
 
     Route::middleware('can:ver_facturas')->group(function () {
         Route::get('/facturas', [FacturaController::class, 'index'])->name('facturas');

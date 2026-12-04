@@ -38,6 +38,12 @@ class Empleado extends Model
     {
         return $this->belongsTo(Empresa::class);
     }
+
+    public function tipo_documento()
+    {
+        return $this->belongsTo(TipoDocumento::class);
+    }
+
     public function telefonos()
     {
         return $this->morphMany(Telefono::class, 'telefonoable');

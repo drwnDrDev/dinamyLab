@@ -26,7 +26,7 @@
 
 <div
     id="toast-root"
-    class="pointer-events-none fixed right-4 top-20 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 print:hidden"
+    class="pointer-events-none fixed bottom-4 left-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 print:hidden"
 >
     @foreach ($toasts as $toast)
         <x-toast :type="$toast['type']" :title="$toast['title']" :message="$toast['message']" />

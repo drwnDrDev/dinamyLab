@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Estado;
 use App\Models\Examen;
 use App\Models\Empleado;
 use App\Models\Orden;
@@ -20,14 +21,31 @@ class ProcedimientoController extends Controller
      */
     public function index(Request $request)
     {
+        $filters = $request->validate([
+            'busqueda' => 'nullable|string|max:100',
+            'estado' => ['nullable', \Illuminate\Validation\Rule::in([Estado::PENDIENTE->value, Estado::PROCESO->value])],
+        ]);
+        $pendientesMuestra = ($filters['estado'] ?? Estado::PROCESO->value) === Estado::PENDIENTE->value;
         $sede = $request->user()->hasRole('admin')
             ? $request->session()->get('sede')
             : ControlSede::autorizarSedeActiva($request);
-        $filters = $request->validate(['busqueda' => 'nullable|string|max:100']);
+        if ($pendientesMuestra && ! $sede) {
+            return redirect()->route('dashboard')->with('warning', 'Seleccione una sede para consultar los turnos de muestras.');
+        }
         $busqueda = trim($filters['busqueda'] ?? '');
-        $procedimientos = Procedimiento::with(['orden.paciente', 'examen'])
-            ->when(! $request->user()->hasRole('admin'), fn ($query) => $query->where('sede_id', $sede->id))
-            ->where('estado', 'en proceso')
+        $query = Procedimiento::query();
+        if ($pendientesMuestra) {
+            $sede = ControlSede::autorizarSedeActiva($request);
+            // Numerar antes de buscar o paginar mantiene el turno real de cada procedimiento.
+            $cola = Procedimiento::where('sede_id', $sede->id)->pendientesDeMuestra()
+                ->select('procedimientos.*')
+                ->selectRaw('ROW_NUMBER() OVER (ORDER BY prioridad_muestra DESC, created_at ASC, id ASC) AS turno_muestra');
+            $query->fromSub($cola, 'procedimientos')->orderBy('turno_muestra');
+        } else {
+            $query->when(! $request->user()->hasRole('admin'), fn ($query) => $query->where('sede_id', $sede->id))
+                ->where('estado', Estado::PROCESO->value)->orderByDesc('updated_at');
+        }
+        $procedimientos = $query->with(['orden.paciente', 'examen'])
             ->when($busqueda !== '', function ($query) use ($busqueda) {
                 $query->where(function ($query) use ($busqueda) {
                     $query->whereHas('orden', fn ($orden) => $orden->where('numero', 'like', "%{$busqueda}%")
@@ -41,11 +59,10 @@ class ProcedimientoController extends Controller
                         ->orWhereHas('examen', fn ($examen) => $examen->where('nombre', 'like', "%{$busqueda}%"));
                 });
             })
-            ->orderByDesc('updated_at')
             ->paginate(25)
             ->withQueryString();
 
-        return view('procedimientos.index', compact('procedimientos'));
+        return view('procedimientos.index', compact('procedimientos', 'pendientesMuestra', 'sede'));
     }
 
     /**
@@ -84,6 +101,14 @@ class ProcedimientoController extends Controller
             return redirect()->route('resultados.show', $procedimiento);
         }
 
+        $procedimiento->load([
+            'orden.paciente.tipo_documento',
+            'orden.paciente.contactoEmergencia.acompanante.tipo_documento',
+            'contactoEmergencia.acompanante.tipo_documento',
+            'examen',
+            'sede',
+            'observaciones',
+        ]);
         $navegacion = $procedimiento->procedimientosAdyacentesEnOrden();
 
         return view('procedimientos.show', compact('procedimiento', 'navegacion'));
@@ -110,11 +135,10 @@ class ProcedimientoController extends Controller
      */
     public function destroy(Procedimiento $procedimiento)
     {
+        abort_unless(request()->user()->hasRole('admin'), 403);
         ControlSede::autorizarProcedimiento(request(), $procedimiento);
         abort_if($procedimiento->bloqueadoPorRips(), 409, 'No se puede eliminar un procedimiento exportado a RIPS.');
-        $procedimiento->delete();
-
-        return redirect()->route('procedimientos')->with('success', 'Procedimiento eliminado correctamente.');
+        abort(409, 'Los exámenes solo se pueden quitar desde la edición de la orden, si el procedimiento no ha terminado.');
     }
 
     public function resultado()
@@ -167,20 +191,80 @@ class ProcedimientoController extends Controller
             ->get();
         return view('procedimientos.examenes', compact('examenes'));
     }
+    public function avanzarEstado(Request $request, Procedimiento $procedimiento)
+    {
+        ControlSede::autorizarProcedimiento($request, $procedimiento);
+        $datos = $request->validate([
+            'estado_actual' => ['required', \Illuminate\Validation\Rule::enum(Estado::class)],
+        ]);
+
+        DB::transaction(function () use ($request, $procedimiento, $datos) {
+            $procedimiento = Procedimiento::whereKey($procedimiento->id)->lockForUpdate()->firstOrFail();
+            ControlSede::autorizarProcedimiento($request, $procedimiento);
+            abort_if($procedimiento->bloqueadoPorRips(), 409, 'No se puede cambiar el estado de un procedimiento exportado a RIPS.');
+
+            if ($procedimiento->estado !== $datos['estado_actual']) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'estado_actual' => 'El estado del procedimiento cambió. Actualice la orden antes de continuar.',
+                ]);
+            }
+
+            $siguiente = Estado::from($procedimiento->estado)->siguiente();
+            if ($siguiente === null) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'estado_actual' => 'El procedimiento ya no tiene un siguiente estado.',
+                ]);
+            }
+
+            $anterior = $procedimiento->estado;
+            $procedimiento->update(['estado' => $siguiente->value]);
+            $procedimiento->observaciones()->create([
+                'observacion' => 'Cambio desde la orden: '.$anterior.' → '.$siguiente->value.'.',
+            ]);
+        });
+
+        return redirect()->route('ordenes.show', $procedimiento->orden_id)
+            ->with('success', 'Estado del procedimiento actualizado correctamente.');
+    }
+
     public function observaciones(Request $request, Procedimiento $procedimiento)
     {
         ControlSede::autorizarProcedimiento($request, $procedimiento);
         abort_if($procedimiento->bloqueadoPorRips(), 409, 'No se puede cambiar el estado de un procedimiento exportado a RIPS.');
+        $estadosSinPermisoGestion = [
+            \App\Estado::PENDIENTE->value,
+            \App\Estado::MUESTRA->value,
+            \App\Estado::ENTREGADO->value,
+        ];
         $validated = $request->validate([
             'observacion' => 'required|string|max:255',
             'estado' => ['required', \Illuminate\Validation\Rule::enum(\App\Estado::class)],
         ]);
-        DB::transaction(function () use ($procedimiento, $validated) {
+        abort_unless(
+            $request->user()->can('gestionar_procedimiento')
+                || in_array($validated['estado'], $estadosSinPermisoGestion, true),
+            403,
+            'No tienes permiso para cambiar el procedimiento a ese estado.'
+        );
+        $procedimiento = DB::transaction(function () use ($request, $procedimiento, $validated, $estadosSinPermisoGestion) {
+            $procedimiento = Procedimiento::whereKey($procedimiento->id)->lockForUpdate()->firstOrFail();
+            ControlSede::autorizarProcedimiento($request, $procedimiento);
+            abort_if($procedimiento->bloqueadoPorRips(), 409, 'No se puede cambiar el estado de un procedimiento exportado a RIPS.');
+            abort_unless(
+                $request->user()->can('gestionar_procedimiento')
+                    || in_array($validated['estado'], $estadosSinPermisoGestion, true),
+                403,
+                'No tienes permiso para cambiar el procedimiento a ese estado.'
+            );
+            abort_if(! $request->user()->hasRole('admin')
+                && ($validated['estado'] === \App\Estado::ANULADO->value || $procedimiento->estado === \App\Estado::ANULADO->value),
+                403, 'La anulación de un examen debe ser revisada por administración.');
             $procedimiento->estado = $validated['estado'];
             $procedimiento->save();
             $procedimiento->observaciones()->create([
                 'observacion' => $validated['observacion'],
             ]);
+            return $procedimiento;
         });
 
 
@@ -198,21 +282,28 @@ class ProcedimientoController extends Controller
 
 public function json_rips(Request $request)
 {
+    if (is_string($request->input('numero_factura'))) {
+        $request->merge(['numero_factura' => strtoupper(trim($request->input('numero_factura')))]);
+    }
     $validated = $request->validate([
         'sede_id' => ['required', 'integer', 'exists:sedes,id'],
         'fecha_inicio' => ['nullable', 'date'],
         'fecha_fin' => ['nullable', 'date', 'after_or_equal:fecha_inicio'],
+        'numero_factura' => ['nullable', 'string', 'max:20', 'regex:/\A[A-Z0-9]+\z/'],
+    ], [
+        'numero_factura.regex' => 'El número de factura solo puede contener letras y números, sin espacios.',
     ]);
     $sede = Sede::findOrFail($validated['sede_id']);
     ControlSede::autorizarEleccion($request, $sede);
 
     $fechaInicio = Carbon::parse($validated['fecha_inicio'] ?? now()->startOfMonth())->startOfDay();
     $fechaFin = Carbon::parse($validated['fecha_fin'] ?? now()->endOfMonth())->endOfDay();
-    [$procedimientos, $json] = DB::transaction(function () use ($sede, $fechaInicio, $fechaFin) {
+    [$procedimientos, $json, $envio] = DB::transaction(function () use ($request, $validated, $sede, $fechaInicio, $fechaFin) {
         $procedimientosProcesados = Procedimiento::query()
             ->with([
                 'orden.paciente.tipo_documento',
-                'sede',
+                'sede.empresa',
+                'empleado.tipo_documento',
                 'examen',
                 'servicioHabilitado',
                 'diagnosticoPrincipal',
@@ -232,8 +323,40 @@ public function json_rips(Request $request)
             \App\Estado::TERMINADO->value,
             \App\Estado::ENTREGADO->value,
         ])->values();
+
+        if ($procedimientosParaEnvio->isEmpty()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'fecha_inicio' => 'No hay procedimientos terminados o entregados pendientes de exportar en esta sede y período.',
+            ]);
+        }
+
+        $nitObligado = trim((string) ($sede->empresa?->nit ?? ''));
+        if ($nitObligado === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'sede_id' => 'La sede no tiene un NIT configurado para exportar RIPS.',
+            ]);
+        }
+
+        foreach ($procedimientosParaEnvio as $procedimientoParaEnvio) {
+            $empleado = $procedimientoParaEnvio->empleado;
+            if (! $empleado || blank($empleado->numero_documento) || blank($empleado->tipo_documento?->cod_rips)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'empleado_id' => 'Cada procedimiento enviado a RIPS debe tener un profesional con tipo y número de documento.',
+                ]);
+            }
+        }
+
+        $envio = app(\App\Services\RegistrarEnvioRips::class)->registrar([
+            'sede_id' => $sede->id,
+            'user_id' => $request->user()->id,
+            'fecha_inicio' => $fechaInicio->toDateString(),
+            'fecha_fin' => $fechaFin->toDateString(),
+        ], $validated['numero_factura'] ?? null);
+
         Procedimiento::query()->whereKey($procedimientosProcesados->modelKeys())
             ->update(['rips_procesado_at' => now()]);
+        Procedimiento::query()->whereKey($procedimientosParaEnvio->modelKeys())
+            ->update(['rips_envio_id' => $envio->id]);
 
         $procedimientos = $procedimientosParaEnvio
             ->groupBy('orden.paciente_id')
@@ -246,7 +369,7 @@ public function json_rips(Request $request)
                     'numDocumentoIdentificacion' => $paciente->numero_documento,
                     'tipoUsuario' => '04',
                     'fechaNacimiento' => $paciente->fecha_nacimiento->format('Y-m-d'),
-                    'codSexo' => $paciente->sexo,
+                    'codSexo' => $paciente->sexo_rips,
                     'codPaisResidencia' => $paciente->cod_pais_residencia ?? '170',
                     'codMunicipioResidencia' => $paciente->cod_municipio_residencia ?? '11001',
                     'codZonaTerritorialResidencia' => $paciente->cod_zona_territorial_residencia ?? '01',
@@ -266,8 +389,8 @@ public function json_rips(Request $request)
                                 'grupoServicios' => $procedimiento->servicioHabilitado->codigo_grupo ?? '03',
                                 'codServicio' => $procedimiento->codigo_servicio,
                                 'finalidadTecnologiaSalud' => $procedimiento->codigo_finalidad,
-                                'tipoDocumentoIdentificacion' => 'CC',
-                                'numDocumentoIdentificacion' => '51934571',
+                                'tipoDocumentoIdentificacion' => $procedimiento->empleado->tipo_documento->cod_rips,
+                                'numDocumentoIdentificacion' => $procedimiento->empleado->numero_documento,
                                 'codDiagnosticoPrincipal' => $procedimiento->diagnosticoPrincipal?->codigo,
                                 'codDiagnosticoRelacionado' => $procedimiento->diagnosticoRelacionado?->codigo,
                                 'codComplicacion' => null,
@@ -283,8 +406,8 @@ public function json_rips(Request $request)
             });
 
         $json = json_encode([
-            'numDocumentoIdObligado' => '51934571',
-            'numFactura' => null,
+            'numDocumentoIdObligado' => explode('-', $nitObligado, 2)[0],
+            'numFactura' => $envio->numero_factura,
             'tipoNota' => 'RS',
             'numNota' => date('Ym'),
             'usuarios' => $procedimientos,
@@ -338,18 +461,22 @@ public function json_rips(Request $request)
             $pendientes->each(function (Procedimiento $procedimiento) use ($copia) {
                 $copiaProcedimiento = $procedimiento->replicate([
                     'rips_procesado_at',
+                    'rips_envio_id',
                     'resultados_pdf_descargado_at',
+                    'prioridad_muestra',
                 ]);
                 $copiaProcedimiento->orden_id = $copia->id;
                 $copiaProcedimiento->save();
             });
         });
 
-        return [$procedimientos, $json];
+        return [$procedimientos, $json, $envio];
     });
-    $fileName = 'rips_'.date('YmdHis').'.json';
+    $fileName = 'rips_'.$envio->numero_factura.'.json';
 
     \App\Services\RegistrarActividad::registrar('rips.descargados', $sede, [
+        'rips_envio_id' => $envio->id,
+        'numero_factura' => $envio->numero_factura,
         'fecha_inicio' => $fechaInicio->toDateString(),
         'fecha_fin' => $fechaFin->toDateString(),
         'cantidad_usuarios' => $procedimientos->count(),

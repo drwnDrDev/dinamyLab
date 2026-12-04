@@ -71,7 +71,7 @@ Route::middleware(['auth:sanctum', 'api'])->group(function () {
     Route::get('procedimientos/examen/{examenId}/pendientes', [ExamenesController::class, 'obtenerProcedimientosPendientes'])
         ->middleware('can:ver_procedimiento');
     Route::delete('procedimientos/{procedimiento}', [\App\Http\Controllers\Api\ProcedimientosController::class, 'destroy'])
-        ->middleware('can:eliminar_procedimiento');
+        ->middleware('role:admin');
     Route::post('resultados/{procedimiento}', [ResultadosController::class, 'store'])
         ->middleware([\App\Http\Middleware\EnsurePrestador::class, 'can:registrar_resultado']);
 

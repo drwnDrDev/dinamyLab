@@ -118,7 +118,10 @@ class PermissionProfilesTest extends TestCase
         $examen = Examen::factory()->create();
         $orden = $this->crearOrden(Persona::factory()->create(), $this->sede, $this->agente);
         $procedimiento = $this->crearProcedimiento($orden, $examen, $this->sede);
-        $procedimiento->update(['estado' => Estado::TERMINADO->value]);
+        $procedimiento->update([
+            'empleado_id' => $this->prestador->empleado->id,
+            'estado' => Estado::TERMINADO->value,
+        ]);
         $parametro = Parametro::create([
             'nombre' => 'Hemoglobina',
             'slug' => 'hemoglobina-agente',
@@ -338,7 +341,7 @@ class PermissionProfilesTest extends TestCase
         ]);
     }
 
-    public function test_prestador_puede_eliminar_procedimientos_de_su_sede_y_no_de_otra(): void
+    public function test_los_procedimientos_solo_se_quitan_desde_la_edicion_de_orden(): void
     {
         $paciente = Persona::factory()->create();
         $examen = Examen::factory()->create();
@@ -349,12 +352,16 @@ class PermissionProfilesTest extends TestCase
         $ajeno = $this->crearOrden($paciente, $otraSede, $this->prestador);
         $procedimientoAjeno = $this->crearProcedimiento($ajeno, $examen, $otraSede);
 
+        $this->assertFalse($this->prestador->can('eliminar_procedimiento'));
+
         $this->actingAs($this->prestador, 'sanctum')
             ->withSession(['sede' => $this->sede])
             ->deleteJson("/api/procedimientos/{$procedimientoPropio->id}")
-            ->assertOk();
-
-        $this->assertSoftDeleted('procedimientos', ['id' => $procedimientoPropio->id]);
+            ->assertForbidden();
+        $this->actingAs($this->prestador)
+            ->withSession(['sede' => $this->sede])
+            ->delete(route('procedimientos.destroy', $procedimientoPropio))
+            ->assertForbidden();
 
         $this->actingAs($this->prestador, 'sanctum')
             ->withSession(['sede' => $this->sede])
@@ -365,6 +372,19 @@ class PermissionProfilesTest extends TestCase
             'id' => $procedimientoAjeno->id,
             'deleted_at' => null,
         ]);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->withSession(['sede' => $this->sede])
+            ->deleteJson("/api/procedimientos/{$procedimientoPropio->id}")
+            ->assertStatus(409);
+        $this->assertNotSoftDeleted('procedimientos', ['id' => $procedimientoPropio->id]);
+
+        $procedimientoWeb = $this->crearProcedimiento($propio, $examen, $this->sede);
+        $this->actingAs($this->admin)
+            ->withSession(['sede' => $this->sede])
+            ->delete(route('procedimientos.destroy', $procedimientoWeb))
+            ->assertStatus(409);
+        $this->assertNotSoftDeleted('procedimientos', ['id' => $procedimientoWeb->id]);
     }
 
     public function test_prestador_puede_editar_estado_del_procedimiento_y_guardar_observacion(): void
@@ -389,6 +409,50 @@ class PermissionProfilesTest extends TestCase
             'observable_type' => Procedimiento::class,
             'observacion' => 'Se requiere repetir la toma.',
         ]);
+    }
+
+    public function test_usuarios_con_solo_permiso_de_ver_pueden_usar_estados_basicos(): void
+    {
+        $procedimiento = $this->crearProcedimiento(
+            $this->crearOrden(Persona::factory()->create(), $this->sede, $this->prestador),
+            Examen::factory()->create(),
+            $this->sede
+        );
+        $lector = User::factory()->create(['email_verified_at' => now()]);
+        $lector->givePermissionTo('ver_procedimiento');
+        $this->assertFalse($lector->can('gestionar_procedimiento'));
+        $empleado = Empleado::factory()->create([
+            'user_id' => $lector->id,
+            'empresa_id' => $this->sede->empresa_id,
+        ]);
+        $empleado->sedes()->attach($this->sede);
+        $this->actingAs($lector)->withSession(['sede' => $this->sede]);
+
+        foreach ([
+            Estado::PENDIENTE->value,
+            Estado::MUESTRA->value,
+            Estado::ENTREGADO->value,
+        ] as $estado) {
+            $this->patch(route('procedimientos.observaciones', $procedimiento), [
+                'estado' => $estado,
+                'observacion' => 'Actualización de estado',
+            ])->assertRedirect(route('procedimientos.show', $procedimiento));
+            $this->assertSame($estado, $procedimiento->fresh()->estado);
+        }
+
+        $this->patch(route('procedimientos.observaciones', $procedimiento), [
+            'estado' => Estado::PROCESO->value,
+            'observacion' => 'Cambio que requiere gestión',
+        ])->assertForbidden();
+
+        $this->get(route('procedimientos.show', $procedimiento))
+            ->assertOk()
+            ->assertSee('value="'.Estado::PENDIENTE->value.'"', false)
+            ->assertSee('value="'.Estado::MUESTRA->value.'"', false)
+            ->assertSee('value="'.Estado::ENTREGADO->value.'"', false)
+            ->assertDontSee('value="'.Estado::PROCESO->value.'"', false)
+            ->assertDontSee('value="'.Estado::ANULADO->value.'"', false)
+            ->assertDontSee('Eliminar procedimiento');
     }
 
     public function test_admin_puede_acceder_a_configuracion_y_usuario_sin_perfil_clinico_es_rechazado(): void
@@ -631,18 +695,30 @@ class PermissionProfilesTest extends TestCase
         $vacio->update(['estado' => Estado::TERMINADO->value]);
 
         $this->actingAs($this->agente)->withSession(['sede' => $this->sede]);
-        foreach ([route('personas.show', $persona), route('ordenes.show', $orden)] as $ruta) {
-            $this->get($ruta)->assertOk()
-                ->assertDontSee('Examenes en Proceso')
-                ->assertDontSee('href="'.route('resultados.create', $pendiente).'"', false)
-                ->assertDontSee(route('resultados.show', $pendiente), false)
-                ->assertDontSee(route('procedimientos.show', $pendiente), false)
-                ->assertDontSee(route('resultados.show', $vacio), false)
-                ->assertSee(route('resultados.show', $publicado), false);
-        }
+        $this->get(route('personas.show', $persona))->assertOk()
+            ->assertDontSee('Examenes en Proceso')
+            ->assertDontSee('href="'.route('resultados.create', $pendiente).'"', false)
+            ->assertDontSee(route('resultados.show', $pendiente), false)
+            ->assertDontSee(route('procedimientos.show', $pendiente), false)
+            ->assertDontSee(route('resultados.show', $vacio), false)
+            ->assertDontSee(route('resultados.show', $publicado), false)
+            ->assertSee(route('resultados.historia', $persona), false);
+        $this->get(route('ordenes.show', $orden))->assertOk()
+            ->assertDontSee(route('resultados.show', $pendiente), false)
+            ->assertDontSee(route('resultados.show', $vacio), false)
+            ->assertSee(route('resultados.show', $publicado), false);
+        $this->get(route('ordenes.show', $orden))
+            ->assertSee('Ver resultado')
+            ->assertDontSee('Descargar PDF de la orden')
+            ->assertDontSee('data-procedimiento-estado', false);
         $this->actingAs($this->prestador)->get(route('personas.show', $persona))
             ->assertOk()->assertSee('Examenes en Proceso')->assertSee(route('resultados.create', $pendiente), false);
-        $this->get(route('ordenes.show', $orden))->assertOk()->assertSee(route('resultados.show', $pendiente), false);
+        $this->get(route('ordenes.show', $orden))->assertOk()
+            ->assertSee(route('examenes.lote', $pendiente->examen), false)
+            ->assertSee(route('procedimientos.show', $pendiente), false)
+            ->assertSee(route('resultados.create', $pendiente), false)
+            ->assertSee('Procesar')
+            ->assertDontSee(route('resultados.show', $pendiente), false);
     }
 
     private function userForRole(string $role): User

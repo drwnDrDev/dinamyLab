@@ -4,6 +4,7 @@
 /storage/*.key
 /storage/pail
 /storage/app/private/backups/
+/storage/app/private/legacy/
 /public/hot
 .env
 .env.testing

@@ -14,10 +14,12 @@ use Illuminate\Http\Request;
 
 class ExamenesController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $filtros = $request->validate(['activo' => ['sometimes', 'boolean']]);
         $examenes = Examen::with('categorias:id,nombre')
             ->select('cup', 'id', 'nombre', 'valor', 'nombre_alternativo', 'sexo_aplicable')
+            ->when(array_key_exists('activo', $filtros), fn ($query) => $query->where('activo', (bool) $filtros['activo']))
             ->orderBy('nivel', 'desc')
             ->get();
 

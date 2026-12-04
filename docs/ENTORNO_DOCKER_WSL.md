@@ -110,7 +110,7 @@ docker compose logs -f app           # logs (app, queue, vite, db, web)
 docker compose exec app php artisan <comando>
 docker compose exec app composer <comando>
 docker compose exec app php artisan tinker
-docker compose exec app php artisan test
+docker compose exec -T app php artisan test --compact
 
 docker compose exec vite corepack pnpm <comando>   # p. ej. pnpm build
 docker compose exec db mysql -u root -p            # consola MySQL
@@ -168,11 +168,42 @@ docker compose exec app php artisan migrate:fresh --seed
 
 > Borra **todos** los datos locales.
 
+## Actualización mensual de defaults de parámetros
+
+El scheduler registra `parametros:actualizar-defaults` para el **día 14 a las 03:00 de Colombia**.
+Se ejecuta como proceso separado con `runInBackground()`, sin ocupar el worker de la cola habitual.
+La base agrega los resultados por parámetro y devuelve únicamente la moda, su frecuencia y el total.
+Los parámetros se leen en lotes de 100; no hay una transacción que abarque todo el histórico ni
+bloqueos de lectura sobre procedimientos o resultados. Cada cambio usa una actualización breve y
+condicional para conservar modificaciones manuales concurrentes.
+
+Revisar la programación y simular el cálculo sin aplicar cambios:
+
+```bash
+docker compose exec -T scheduler php artisan schedule:list --timezone=America/Bogota
+docker compose exec -T app php artisan parametros:actualizar-defaults --dry-run
+```
+
+Para aplicar el cálculo manualmente, ejecutar el mismo comando sin `--dry-run`.
+Un bloqueo de caché evita ejecuciones simultáneas, incluidas las manuales; el scheduler también
+usa `withoutOverlapping()` y `onOneServer()`. Los logs contienen IDs y cantidades, sin valores
+clínicos. Repetir la tarea no reescribe defaults que ya coinciden. Los cambios ya completados se
+conservan si una ejecución falla y los pendientes pueden calcularse de nuevo.
+
+El servicio `scheduler` debe estar encendido; si falta, usar `docker compose up -d scheduler`.
+Como las demás tareas de este entorno, no recupera automáticamente una ejecución perdida mientras
+Docker estaba apagado. No se necesita una nueva cola, un worker adicional ni una migración.
+
 ## Cosas a tener en cuenta
 
 - **`vendor/` no está en git.** Después de clonar, o cuando cambie
   `composer.lock`, ejecuta `docker compose exec app composer install`.
-- **Los tests siguen usando SQLite en memoria** (`phpunit.xml`), no MySQL.
+- **Los tests usan SQLite en memoria** (`phpunit.xml`), no MySQL. `tests/TestCase.php`
+  comprueba la configuración efectiva antes de migrar o limpiar tablas y aborta si
+  no es `APP_ENV=testing` con SQLite `:memory:`. Así, una configuración MySQL
+  cacheada no llega a conectarse. Ejecuta la suite con
+  `docker compose exec -T app php artisan test --compact`; no es necesario limpiar
+  la caché de Laravel para mantener protegida la base de datos.
 - **Búsquedas `LIKE`:** MySQL con `utf8mb4_unicode_ci` no distingue mayúsculas
   ni tildes (`jose` encuentra `José`). SQLite sí distinguía tildes, así que el
   comportamiento de búsqueda mejora, no empeora.

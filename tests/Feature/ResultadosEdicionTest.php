@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Estado;
+use App\Models\ContactoEmergencia;
 use App\Models\Empleado;
 use App\Models\Examen;
 use App\Models\Orden;
@@ -171,6 +172,36 @@ class ResultadosEdicionTest extends TestCase
         $response->assertOk()
             ->assertSee(route('procedimientos.show', $siguiente), false)
             ->assertSee('Examen siguiente');
+    }
+
+    public function test_vista_de_procedimiento_muestra_informacion_de_toma_sin_exponer_formulario_de_resultados(): void
+    {
+        $acompanante = Persona::factory()->create([
+            'primer_nombre' => 'Acompanante',
+            'segundo_nombre' => null,
+            'primer_apellido' => 'Prueba',
+            'segundo_apellido' => null,
+        ]);
+        $contacto = ContactoEmergencia::create([
+            'paciente_id' => $this->procedimiento->orden->paciente_id,
+            'acompanante_id' => $acompanante->id,
+            'parentesco' => 'Madre',
+        ]);
+        $this->procedimiento->update(['contacto_emergencia_id' => $contacto->id]);
+
+        $response = $this->actingAs($this->user)
+            ->get(route('procedimientos.show', $this->procedimiento));
+
+        $response->assertOk()
+            ->assertSee('Información para la toma de muestra')
+            ->assertSee('Consentimientos y autorizaciones')
+            ->assertSee('Cambiar estado')
+            ->assertSee('Acompanante Prueba')
+            ->assertSee('Madre')
+            ->assertDontSee('Hemoglobina')
+            ->assertDontSee('12.5</', false)
+            ->assertDontSee('name="resultado"', false)
+            ->assertDontSee('Guardar Resultado');
     }
 
     public function test_guarda_el_historial_del_cambio_con_actor_fecha_y_motivo(): void

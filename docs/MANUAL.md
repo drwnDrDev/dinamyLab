@@ -32,7 +32,8 @@ Diseño de referencia: [superpowers/specs/2026-10-30-multitenant-design.md](./su
 Persona registra a pacientes, pagadores y acompañantes. Los formularios capturan identificación y contacto, que luego se relacionan con las órdenes.
 
 - El listado web está paginado (25) y tiene búsqueda y filtros. El listado de la API no tiene el mismo comportamiento.
-- **La edición web está incompleta:** `edit`, `update` y `destroy` de `PersonaController` son métodos vacíos. Existe una actualización por API, pero no completa el flujo web.
+- Desde la ficha se actualizan por separado los nombres, fecha de nacimiento, sexo, teléfonos, dirección, municipio y afiliación mediante rutas `PATCH`. Solo `admin` puede cambiar el tipo o número de documento; el número nuevo debe ser único y cumplir el formato del tipo seleccionado.
+- La historia clínica no se edita desde la ficha: se abre el selector de procedimientos terminados para imprimir o guardar el reporte.
 
 ### 3.2 Cargador de listas
 
@@ -52,6 +53,7 @@ La orden se marca como completada al terminar, entregar o anular todos sus proce
 - **Edición auditada**: `ActualizarResultados` valida por tipo de dato (número, fecha, opción), bloquea la fila y guarda en `resultado_cambios` el valor anterior, el valor nuevo, el usuario y una observación obligatoria.
 - **Reporte imprimible/PDF**: orden, resultado individual e historia reutilizan el mismo contenido de reporte. La descarga de PDF está protegida por `ver_resultado`; la historia puede abarcar varias órdenes y separa cada orden en una página.
 - Después de descargar el PDF de una orden, los resultados que aparecen en él quedan bloqueados para edición.
+- El **default de cada parámetro** se recalcula el **día 14 de cada mes a las 03:00, America/Bogota**, en segundo plano. Se usa el histórico no vacío de procedimientos terminados o entregados, excluyendo los eliminados y anulados. Solo se actualiza si un mismo valor representa **más del 80 %** de esos resultados; exactamente 80 %, empates o ausencia de datos conservan el default anterior. Se recortan espacios exteriores y se distinguen mayúsculas, minúsculas y representaciones numéricas distintas. No se impone un mínimo adicional de muestras. La moda debe ser válida para el tipo de dato y, en selectores, pertenecer a las opciones actuales. Se actualiza el valor de captura para usos posteriores; los resultados guardados permanecen intactos.
 - Solo `prestador` puede registrar o corregir resultados, y únicamente en una sede a la que pertenece. `admin` y `agente` pueden consultar e imprimir resultados; agente también puede consultar exámenes y descargar RIPS/reportes de su sede, pero no modificarlos.
 - La captura normal y la API todavía usan lógica distinta de la de los servicios nuevos.
 
@@ -67,6 +69,18 @@ Como son datos clínicos, confirmar la persona y la orden antes de guardar o ent
 | **RIPS** | La exportación JSON incluye procedimientos terminados o entregados, excluye los anulados y bloquea los estados terminales procesados, incluidos los anulados, para impedir cambiarlos o eliminarlos después de exportar. Si una orden exportada conserva procedimientos pendientes, crea una copia `CO-` con esos procedimientos. Conserva valores de prueba en algunos puntos; validarla antes de un uso regulatorio. |
 | **Catálogos CUPS / CIE-10** | Listados con búsqueda y paginación. |
 | **Sedes y usuarios** | Administración y selección de sede, roles con Spatie (ver §7). |
+
+La **Búsqueda avanzada** (`/search`, enlace **Avanzada** junto al buscador) permite buscar pacientes por nombres o apellidos, cada nombre y apellido por separado, documento, correo, teléfono y dirección. Los campos se combinan: deben cumplirse todos los criterios ingresados. La búsqueda de nombres ignora tildes y mayúsculas; **Incluir nombres similares** tolera errores de escritura y variantes fonéticas como `Biviana`, `Viviana` y `Viivana`. Las coincidencias literales aparecen primero y las aproximadas se identifican como **Nombre similar**. Se puede seleccionar **Solo coincidencias literales**. Documento y contactos admiten texto parcial, y los teléfonos se comparan sin espacios ni separadores. La paginación conserva los filtros; abrir la pantalla sin criterios no lista pacientes. El buscador general mantiene sus accesos directos y, si no encuentra un nombre literal ni un examen, muestra los pacientes con nombres cercanos.
+
+En RIPS, el campo **Número de factura** puede dejarse vacío: al generar el archivo se asigna el año de Colombia + un consecutivo global de al menos ocho dígitos (por ejemplo, `202600000001`). El consecutivo se comparte entre todas las sedes y no se reinicia al cambiar de año. Si ya existe un número de factura, se puede ingresar manualmente con hasta 20 letras y números; se guarda en mayúsculas, sin espacios exteriores, y se rechaza si ya se usó en otro envío. La asignación automática salta los números reservados manualmente. Esta numeración identifica el envío y no crea una factura en el módulo de facturación.
+
+Cada envío queda registrado en `rips_envios`, vinculado con sus procedimientos, usuario, sede y período. El JSON y el nombre del archivo incluyen el mismo número. Los envíos sin procedimientos exportables se rechazan. El número, el registro y los bloqueos se guardan en una sola transacción: si falla la generación, se revierten. Para habilitar esta función en otra instalación, ejecutar `php artisan migrate`. Los envíos anteriores usaban `numFactura: null` y no tenían registro de numeración; no se les asignan números retroactivamente.
+
+La gestión del **Código Único de Validación (CUV)** tiene su propia sección en **Reportes → CUV, facturas y RIPS** (`/reportes/cuv`). El listado permite buscar por número de factura o CUV y filtrar registros con CUV o pendientes. Cada fila abre un detalle con el código completo, la factura, sede y empresa, el período y responsable del envío RIPS y sus procedimientos, con paginación. Esta información se concentra en esa sección; las vistas de órdenes, procedimientos y resultados conservan su contenido clínico.
+
+En el detalle de una factura pendiente, **Registrar CUV de esta factura** permite pegar el JSON de respuesta recibido del Ministerio. Se comprueba que `NumFactura` corresponda al detalle abierto, se exige `ResultState: true` y un `CodigoUnicoValidacion` de 96 caracteres hexadecimales, conforme al [manual de consumo de la API FEV-RIPS](https://www.minsalud.gov.co/sites/rid/Lists/BibliotecaDigital/RIDE/DE/OT/manual-consumo-api-docker-fev-rips.pdf). Al guardarlo se vuelve al mismo detalle. DinamyLAB genera el archivo RIPS; la transmisión y validación ante el Ministerio se realizan por fuera de esta aplicación.
+
+El CUV se registra una vez en el envío, con fecha y usuario, y todos sus procedimientos enviados mantienen la asociación mediante esa relación. Los procedimientos pendientes y anulados quedan sin CUV: los anulados conservan su bloqueo de exportación, pero no figuran como enviados. Reimportar la misma respuesta conserva el registro original; otro CUV no puede sobrescribirlo ni reutilizarse en otra factura. Los usuarios con `ver_reportes` pueden registrar y consultar CUV de su sede activa; administración tiene alcance global. Solo se guardan los datos del CUV y una auditoría con identificadores y cantidades, no el contenido completo de la respuesta.
 
 ## 5. Entorno de desarrollo
 
@@ -217,7 +231,7 @@ Orden sugerido:
 | Reporte de resultados | Imprimible desde el navegador y descargable en PDF |
 | Búsqueda y paginación | En todos los listados web principales |
 | Aislamiento de clientes | Una instancia y una BD por cliente |
-| Edición web de personas | Incompleta (métodos vacíos) |
+| Edición web de personas | Campos individuales editables desde la ficha; cambios de identificación reservados a `admin` |
 | Importación de listas | Selección asistida, no creación masiva |
 | Facturas | Creación bloqueada por `dd()` |
 | Email / notificaciones | Pendiente |

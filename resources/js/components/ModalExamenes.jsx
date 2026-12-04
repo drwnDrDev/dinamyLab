@@ -88,6 +88,7 @@ const ModalExamenes = ({ disponibles, onAgregar, onAgregarGrupo, examenesActuale
 
         <div className="mt-3 flex justify-end">
           <button
+            type="button"
             onClick={onClose}
             className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800"
           >

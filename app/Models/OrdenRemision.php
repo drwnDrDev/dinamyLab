@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Estado;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 class OrdenRemision extends Model
 {
@@ -25,6 +26,14 @@ class OrdenRemision extends Model
 
     protected static function booted(): void
     {
+        static::updating(function (self $remision) {
+            $anterior = Estado::from($remision->getRawOriginal('estado'));
+            if ($remision->isDirty('estado') && ! in_array($remision->estado, $remision->estadosPermitidos($anterior), true)) {
+                throw ValidationException::withMessages([
+                    'estado' => 'Una remisión terminada o entregada no puede volver a un estado anterior.',
+                ]);
+            }
+        });
         static::saved(function (self $remision) {
             Orden::find($remision->orden_id)?->sincronizarEstado();
             if ($remision->wasChanged('orden_id')) {
@@ -32,6 +41,15 @@ class OrdenRemision extends Model
             }
         });
         static::deleted(fn (self $remision) => Orden::find($remision->orden_id)?->sincronizarEstado());
+    }
+
+    public function estadosPermitidos(?Estado $actual = null): array
+    {
+        return match ($actual ?? $this->estado) {
+            Estado::TERMINADO => [Estado::TERMINADO, Estado::ENTREGADO, Estado::ANULADO],
+            Estado::ENTREGADO => [Estado::ENTREGADO, Estado::ANULADO],
+            default => Estado::cases(),
+        };
     }
 
     protected function casts(): array

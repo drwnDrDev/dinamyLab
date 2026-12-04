@@ -35,7 +35,25 @@
 
         <div class="mb-4 text-end w-1/2">
             <label class="font-normal" for="fecha_procedimiento">Fecha de atención: </label>
-            <input type="datetime-local" name="fecha_procedimiento" id="fecha_procedimiento" class="w-full border border-gray-300 rounded-md p-2" value="{{ $procedimiento->created_at->format('Y-m-d\TH:i') }}" valor="{{$procedimiento->orden->created_at->format('d-m-Y HH:MM')}}" >
+            <input
+                type="datetime-local"
+                name="fecha_procedimiento"
+                id="fecha_procedimiento"
+                data-fecha-procedimiento
+                aria-describedby="fecha-procedimiento-aviso"
+                class="w-full rounded-md border border-gray-300 p-2"
+                value="{{ old('fecha_procedimiento', $procedimiento->orden->created_at->format('Y-m-d\TH:i')) }}"
+            >
+            <p id="fecha-procedimiento-aviso" data-alerta-fecha hidden class="mt-1 text-sm font-medium text-red-700" role="alert">
+                La fecha de atención no corresponde al día actual.
+            </p>
+            <p class="mt-1 text-sm text-gray-500">Si la deja vacía, se usará la fecha y hora al guardar el resultado. La fecha quedará fija después de guardar.</p>
+            @error('fecha_procedimiento')
+                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+            @enderror
+            @error('resultados')
+                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+            @enderror
         </div>
 
         <h1 class="text-2xl font-bold text-center mb-4 uppercase">{{$procedimiento->examen->nombre}}</h1>

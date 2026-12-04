@@ -88,6 +88,47 @@ class VistasIndexTest extends TestCase
             ->assertSee('· 0 listos');
     }
 
+    public function test_ordenes_muestra_total_y_avance_de_remisiones(): void
+    {
+        $orden = $this->crearOrden(Persona::factory()->create());
+        foreach ([Estado::PENDIENTE, Estado::TERMINADO, Estado::ENTREGADO, Estado::ANULADO] as $estado) {
+            $orden->remisiones()->create([
+                'cup' => '902210', 'nombre' => 'Examen externo',
+                'destino' => 'IPS externa', 'valor' => 100, 'estado' => $estado,
+            ]);
+        }
+
+        $respuesta = $this->actingAs($this->admin)->get(route('ordenes'))
+            ->assertOk()->assertSee('4 remisiones')->assertSee('· 3 listas');
+        $datos = $respuesta->viewData('ordenes')->sole();
+        $this->assertSame(4, $datos->remisiones_count);
+        $this->assertSame(3, $datos->remisiones_listas_count);
+    }
+
+    public function test_ordenes_deja_vacias_las_celdas_sin_examenes_o_remisiones(): void
+    {
+        $soloExamen = $this->crearOrden(Persona::factory()->create());
+        $this->crearProcedimiento($soloExamen, Estado::PROCESO);
+        $soloRemision = $this->crearOrden(Persona::factory()->create());
+        $soloRemision->remisiones()->create([
+            'cup' => '902210', 'nombre' => 'Examen externo', 'destino' => 'IPS externa', 'valor' => 100,
+        ]);
+        $vacia = $this->crearOrden(Persona::factory()->create());
+
+        $respuesta = $this->actingAs($this->admin)->get(route('ordenes'))->assertOk()
+            ->assertSee('1 examen')->assertSee('1 remisión')
+            ->assertDontSee('0 exámenes')->assertDontSee('0 remisiones');
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="UTF-8">'.$respuesta->getContent());
+        $xpath = new \DOMXPath($dom);
+        foreach ([[$soloExamen, 4], [$soloRemision, 3], [$vacia, 3], [$vacia, 4]] as [$orden, $columna]) {
+            $celda = $xpath->query('//tr[@data-url="'.route('ordenes.show', $orden).'"]/td['.$columna.']')->item(0);
+            $this->assertNotNull($celda);
+            $this->assertSame('', trim($celda->textContent));
+            $this->assertSame(0, $celda->childElementCount);
+        }
+    }
+
     public function test_pacientes_muestra_conteo_y_fecha_de_ultima_orden(): void
     {
         $conOrdenes = Persona::factory()->create();

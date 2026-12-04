@@ -1,6 +1,6 @@
 # Checklist de trabajo y deuda técnica
 
-**Creado:** 2026-11-01 · **Reorganizado:** 2026-11-09 · **Revisado:** 2026-11-16
+**Creado:** 2026-11-01 · **Reorganizado:** 2026-11-09 · **Revisado:** 2026-11-30
 **Fuentes:** [ARQUITECTURA_Y_VIABILIDAD_COMERCIAL.md](./ARQUITECTURA_Y_VIABILIDAD_COMERCIAL.md), [MANUAL.md §7](./MANUAL.md#7-roles-permisos-y-sedes), [MATRIZ_ROLES_PERMISOS.md](./MATRIZ_ROLES_PERMISOS.md) y la lista de pendientes del equipo (2026-11-09).
 
 La versión anterior, con el detalle completo de cada ítem cerrado, está en el commit `f48fd679` (`git show f48fd679:docs/CHECKLIST_DEUDA_TECNICA.md`).
@@ -30,6 +30,50 @@ El trabajo se agrupa en **frentes** (ED, OB, EX, IM, NT, AU) y en una lista de *
 3. **No versionar `public/build/` en las ramas de feature.** El PR #57 subió 25 archivos de build; si ambos lo hacen, `manifest.json` choca en cada merge. Hasta cerrar DT-01: los PR no incluyen `public/build/`, y quien hace el merge a `main` corre `npm run build` y sube un commit `chore: build`.
 4. **Archivos compartidos:** `routes/web.php`, `routes/api.php`, `RolesYPermisosSeeder` y los tests son de `BE`. `layouts/app.blade.php` y `layouts/notifications.blade.php` son de `FE`. Un cambio de markup en `FE` que rompa un test (p. ej. `UiNotificationsTest`) se arregla en el mismo PR y lo revisa `BE`.
 5. **Ramas cortas:** `feature/fe-<tema>` y `feature/be-<tema>`, un PR por ítem o par de ítems, y rebase sobre `main` a diario.
+
+---
+
+## Revisión 2026-11-29 (progreso desde 2026-11-16)
+
+| Fecha / evidencia | Progreso | Efecto en el checklist |
+|---|---|---|
+| 2026-11-17, `2d5aeb93` | Se incorporó el monitor administrativo de eventos y registro parcial de accesos a pacientes, consultas y descargas de RIPS, resultados, sesiones y acciones clínicas. | AU-02 y AU-04 avanzan, pero no cubren todos los eventos ni filtros por entidad. |
+| 2026-11-17 a 2026-11-29, `66df4cbb`, `9ae7c428`, `3e428e97` | Se reforzaron las vistas de procedimientos y órdenes; el detalle del procedimiento se centra en el estado y la toma de muestra; las acciones de las órdenes dependen del examen, estado y rol. Solo administración elimina procedimientos. | Avance funcional de gestión de muestras y permisos. El aviso de que no se guardan consentimientos confirma que AU-05 sigue pendiente. |
+| 2026-11-20 a 2026-11-21, `bd1f35e4`, `ffc7e288` | Firma compuesta y código HMAC de verificación para reportes, con pruebas; contempla varios profesionales y UTF-8. | IM-05 queda hecho; no equivale a firma digital verificable. |
+| 2026-11-20 a 2026-11-26, `bace83fd`, `870fe775` | Catálogo de remisiones con CUP, IPS externas y tarifas, además de selección y actualización desde la orden. | EX-07/08 avanzan; no se vincula aún la remisión con un examen ni se adjunta el resultado externo, y el CUP manual no se valida contra `codigo_cups`. |
+| 2026-11-23, `f54b0fbd` | Respaldos programados de MySQL, retención configurable y documentación de operación y restauración. | Mejora de infraestructura fuera del backlog original; siguen pendientes la copia externa y la prueba periódica de restauración en cada entorno. |
+| 2026-11-28 a 2026-11-29, `16c2eb55`, `72105d8f`, `3e428e97` | Cola y turnos de toma de muestras con prioridad, concurrencia controlada, cambios de estado y pruebas; se ajustaron navegación y permisos por rol. | Progreso funcional verificado; no resuelve los frentes de onboarding ni consentimiento. |
+
+**Hallazgos y estados revisados:**
+
+- **AU-02/AU-04:** existe una tabla propia de eventos y un monitor administrativo con filtros por usuario, actividad y fechas. El registro es parcial: no cubre borrados, cambios de roles ni todos los cambios de estado; no hay política de retención. El monitor no filtra por entidad/recurso.
+- **EX-07/EX-08:** además del seguimiento de estados ya registrado, ahora existe catálogo de remisiones, destinos externos y tarifas. Sigue faltando la integración con exámenes y el resultado externo.
+- **DT-14:** continúa la discrepancia entre `Cache::has('Eps')` y `Cache::get('EPS')`; el código aún despacha `TestJob` cuando faltan catálogos.
+- **DT-16 al corte del 2026-11-29:** el endpoint web enviaba `sexo` directamente en `codSexo` y no había prueba de integración del JSON final. Resuelto en el seguimiento del 2026-11-30; ver [RipsExportTest.php](../tests/Feature/RipsExportTest.php).
+- **DT-18:** `public/storage` continúa versionado como enlace simbólico absoluto al contenedor.
+- **DT-19/DT-20:** el reporte continúa aceptando solo PNG/JPEG y obtiene «Registro médico» del documento del primer prestador; el SVG y la definición del dato profesional siguen pendientes.
+- **DT-21:** el código actual incluye `ANULADO` entre los estados finales para cerrar órdenes. Falta la decisión funcional explícita de D-10; el comentario antiguo sobre que no cerraba la orden ya no describe el código.
+- **NT:** `.env.example` usa `MAIL_MAILER=log`; no se verificó entrega SMTP real. No se encontraron notificaciones propias de resultados a pacientes/prestadores. `User` tampoco implementa `MustVerifyEmail`.
+- **OB y perfiles:** no hay evidencia de un flujo de onboarding ni de modelo de perfiles de exámenes. Se mantienen pendientes.
+
+Informe detallado: [INFORME_AUDITORIA_DEUDA_TECNICA_2026-11-29.md](./INFORME_AUDITORIA_DEUDA_TECNICA_2026-11-29.md).
+
+Roadmap de la semana: [ROADMAP_SEMANAL_2026-11-30_A_2026-12-06.md](./ROADMAP_SEMANAL_2026-11-30_A_2026-12-06.md).
+
+**Pruebas del corte:** PHP en Docker/SQLite en memoria: 336 pasaron (1.802 aserciones, 58,10 s); JavaScript con `node --test "tests/js/**/*.test.js"`: 38 pasaron, 0 fallaron. El comando `pnpm test` intentó reconciliar `node_modules` y se detuvo por falta de TTY; se ejecutó directamente el script Node definido en `package.json`.
+
+### Seguimiento 2026-11-30
+
+- **DT-03 cerrado:** `EmpresaSeeder` y `DemoSeeder` usan datos sintéticos; se retiraron los datos personales del prestador y las identificaciones fijas del código RIPS legado. El método RIPS de `Api\ResultadosController` no tenía ruta ni consumidores y fue eliminado. La exportación activa obtiene la identificación del obligado de la empresa y la del profesional del empleado asignado; falla con error de validación si esos datos requeridos faltan.
+- **DT-16 cerrado:** `POST /reportes/rips` usa `sexo_rips`. `RipsExportTest` compara el JSON completo con casos sintéticos para `M`, `F` e `I`.
+- Validación dentro de Docker: `docker compose exec -T app php artisan test --compact tests/Feature/RipsExportTest.php tests/Feature/MonitorActividadTest.php` — 9 pruebas, 78 aserciones.
+- **DT-17 cerrado:** `TestCase` valida la configuración efectiva antes de ejecutar `RefreshDatabase` u otros rasgos; acepta únicamente `APP_ENV=testing` y SQLite `:memory:`, sin URL ni conexiones read/write. Una prueba sustituye el default por una conexión MySQL sintética y confirma el rechazo sin crear una conexión.
+- Validación dentro de Docker: `docker compose exec -T app php artisan test --compact tests/Feature/TestDatabaseSafetyTest.php` — 1 prueba, 2 aserciones.
+- **ED-01 / ED-02 en curso:** `c6513e1c` añade edición por campo desde la ficha (datos personales, documento solo para admin, teléfono por ID, dirección y afiliación). No completa el alcance original: `FormPersona` no está conectado como editor equivalente al alta, los Requests web/API siguen separados, permanece `personas.edidt` y la actualización web anterior aún busca el teléfono por el número nuevo. Evidencia en `PersonaInlineUpdateTest` y `PermissionProfilesTest`.
+- **Fecha de atención implementada:** `bd4977a3` inicia el formulario con la fecha de creación de la orden y añade una alerta cuando difiere del día actual; se conserva la fecha ingresada al guardar. Pruebas en `FechasReporteResultadosTest` y `tests/js/fechaProcedimiento.test.js`.
+- **AU-05 bloqueado por decisión:** no se encontró aprobación funcional/legal para persistir el consentimiento informado y la autorización de datos con su evidencia y versión. La pantalla solo informa que todavía no se registran; falta acordar la regla antes de implementarla.
+- **Operación:** el [informe de workers, colas y automatizaciones](./INFORME_WORKERS_COLAS_CRON_AUTOMATIZACIONES_2026-11-30.md) documenta worker/scheduler locales y confirma DT-14. Añade DT-22: la reconciliación de estados no aparece en el scheduler activo. No acredita SMTP en staging/hosting ni restauración de backups.
+- **Validación de esta revisión:** 50 pruebas PHP focalizadas, 420 aserciones, 0 fallos; 40 casos JavaScript, 0 fallos. El servicio `app` estaba detenido: PHP se ejecutó en un contenedor temporal sin dependencias, con SQLite `:memory:` y cachés aisladas. Comandos y alcance en el [seguimiento del roadmap](./ROADMAP_SEMANAL_2026-11-30_A_2026-12-06.md#validación-de-esta-revisión). No se ejecutó la suite PHP completa.
 
 ---
 
@@ -81,14 +125,11 @@ El trabajo se agrupa en **frentes** (ED, OB, EX, IM, NT, AU) y en una lista de *
 
 **Tests (2026-11-12, con ED-04/ED-05):** 202 pasan, 0 fallan, 0 `skipped` en PHP; 36 pasan en JS. Los PR #64 a #72 agregan tests en `OrdenEdicionReporteTest`, `PermissionProfilesTest`, `ExamenCategoriasTest`, `ExamenProcedimientosTest` y `TarifasPermisosTest`.
 
-**Cuidado al correr los tests:** si existe `bootstrap/cache/config.php` (`php artisan optimize` o `config:cache`), PHPUnit ignora el SQLite en memoria de `phpunit.xml` y `RefreshDatabase` **borra la base MySQL de desarrollo**. Pasó el 2026-11-12. Correrlos sin la caché:
+**Incidente histórico (2026-11-12):** con `bootstrap/cache/config.php`, la configuración cacheada puede prevalecer sobre el SQLite en memoria de `phpunit.xml` y `RefreshDatabase` puede operar contra MySQL. DT-17 agrega un guard en `tests/TestCase.php`: antes de ejecutar rasgos de base de datos, exige entorno `testing`, conexión SQLite y base `:memory:`; cualquier otra configuración aborta el test.
 
 ```bash
-docker compose exec -T -e APP_CONFIG_CACHE=/tmp/sin-cache-config.php -e APP_ROUTES_CACHE=/tmp/sin-cache-rutas.php \
-  -e APP_EVENTS_CACHE=/tmp/sin-cache-eventos.php -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: app php artisan test
+docker compose exec -T app php artisan test --compact
 ```
-
-o borrar la caché antes con `php artisan optimize:clear` (ver DT-17).
 
 ---
 
@@ -117,8 +158,8 @@ o borrar la caché antes con `php artisan optimize:clear` (ver DT-17).
 
 | Estado | ID | Carril | Issue | Ubicación | Esfuerzo | Prio | Notas |
 |---|---|---|---|---|---|---|---|
-| `[ ]` | ED-01 ⇄ ED-02 | FE | Edición de persona con `FormPersona` en modo edición (mismos campos y validación que el alta), contra `GET`/`PUT /api/personas/{id}`. Reemplaza el formulario mínimo actual | `resources/js/components/FormPersona.jsx`, `resources/views/personas/` | 6–8h | 🟡 | Puede empezar ya contra la API actual; ajustar cuando cierre ED-02. Desde el PR #75 `FormPersona` y `edidt` ya tienen grupo sanguíneo y Rh |
-| `[ ]` | ED-02 | BE | `UpdatePersonaRequest` compartido por web y API; al cambiar el teléfono, reemplazar el registro en vez de crear otro; cubrir documento, contacto, dirección y afiliación; renombrar la vista `edidt` → `edit` | `PersonaController`, `Api\PersonaController`, `app/Http/Requests/` | 4–6h | 🟡 | Absorbe parte de M-08. Publicar el contrato del `PUT`. 2026-11-16: `grupo_sanguineo` y `factor_rh` ya están en `StorePersonaRequest`, `UpdatePersonaRequest` y `ApiUpdatePersonaRequest` (PR #75), pero los dos `Update` siguen separados y la vista sigue como `edidt` |
+| `[~]` | ED-01 ⇄ ED-02 | FE | Edición de persona con `FormPersona` en modo edición (mismos campos y validación que el alta), contra `GET`/`PUT /api/personas/{id}`. Reemplaza el formulario mínimo actual | `resources/js/components/FormPersona.jsx`, `resources/views/personas/` | 6–8h | 🟡 | 2026-11-30, `c6513e1c`: ficha con edición por campo en Blade, documento solo para admin, teléfono, dirección y afiliación. Falta conectar el editor `FormPersona` con todos los campos del alta y reemplazar el formulario mínimo. `PersonaInlineUpdateTest` verifica el flujo nuevo. |
+| `[~]` | ED-02 | BE | `UpdatePersonaRequest` compartido por web y API; al cambiar el teléfono, reemplazar el registro en vez de crear otro; cubrir documento, contacto, dirección y afiliación; renombrar la vista `edidt` → `edit` | `PersonaController`, `Api\PersonaController`, `app/Http/Requests/` | 4–6h | 🟡 | 2026-11-30: `UpdatePersonaFieldRequest` valida los PATCH de ficha; el teléfono por ID se modifica sin duplicarlo. Pendientes: Request compartido con API, paridad del contrato, renombrar `edidt` y corregir la ruta web anterior, que aún busca el teléfono por el número nuevo. Grupo sanguíneo/Rh continúan en los Requests anteriores. |
 | `[x]` | ED-03 | BE | Unificar los valores de `sexo` (RIPS usa `H`, `M`, `I`); migrar los registros con `F` si existen | `StorePersonaRequest`, `PersonaController:26,133` | 1–2h | 🟡 | 2026-11-10, `27fdf8dc`: catálogo `sexos` (`F`, `I`, `M`) y traducción a RIPS con `Sexo::aRips()`. Ver DT-16 |
 | `[x]` | ED-04 ⇄ ED-05 | FE | Edición de resultados: confirmación con resumen (valor anterior → nuevo) en lugar del `confirm()` nativo, resaltar valores fuera de rango y mostrar el historial de cambios | `resources/views/resultados/edit.blade.php`, `components/parametro-edit` | 4–6h | 🟡 | 2026-11-12, `feature/fe-edicion-resultados`: tabla con valor actual / nuevo valor, filas modificadas resaltadas, aviso ↑/↓ en vivo, barra fija con contador, diálogo `<dialog>` con resumen y motivo, historial plegable, botón "Editar resultado" en el resultado (solo `prestador`) y avisos flash en la plantilla del reporte. Lógica en `lib/edicionResultados.js` (tests JS) |
 | `[x]` | ED-05 | BE | Pasar a la vista `edit` el historial de `resultado_cambios` (quién, cuándo, motivo, antes/después) y los límites de referencia de cada parámetro; ampliar `ResultadosEdicionTest` | `ResultadosController::edit()`, `EscogerReferencia::obtenerResultados()` | 2–3h | 🟡 | 2026-11-12: `edit()` pasa `$cambios`; `obtenerResultados()` agrega `referencia_min`/`referencia_max`; `show()` pasa `urlEditar`. 4 tests nuevos en `ResultadosEdicionTest`. Contrato abajo |
@@ -170,8 +211,8 @@ Ya existen: `empresa.show` (solo lectura), `admin/sedes` y `admin/empleados` (si
 | `[ ]` | EX-04 ⇄ EX-05 | BE | Incluir perfiles en `/api/static-data-for-frontend` e invalidar la caché con `CatalogoObserver` | `FrontendDataController`, `CatalogoObserver` | 2h | 🟡 | Publicar la forma del JSON |
 | `[~]` | EX-05 | FE | Elegir perfiles al crear la orden y mostrarlos agrupados (y desplegables) en la tabla de exámenes | `DatosExamenes.jsx`, `ModalExamenes.jsx`, `TablaExamenes.jsx` | 6–8h | 🟡 | 2026-11-15, PR #77: el modal ya agrega todos los exámenes de una categoría. Falta: perfil con precio propio (EX-03) y mostrarlos agrupados en la tabla |
 | `[ ]` | EX-06 | BE + FE | CRUD de exámenes (parámetros, valores de referencia, opciones) y de perfiles, como paso del onboarding | `ParametroController`, `resources/js/` | 16–24h | 🟡 | Hoy solo existe `parametros.index`. Partir en issues BE y FE al empezar |
-| `[~]` | EX-07 | BE | Remisiones: validar el CUP contra `codigo_cups`, llenar `destino` con el nombre de la sede cuando viene `destino_sede_id`, relación opcional con `examen_id`, estado y adjunto del resultado externo | `Api\OrdenController`, `OrdenRemision`, migración nueva | 6–8h | 🟡 | 2026-11-14, PR #74/#75: **estado hecho** (columna `estado`, cierre de la orden, `PATCH ordenes.remisiones.estado`, estado inicial según «Pendiente por muestra»). Falta: CUP contra `codigo_cups`, `examen_id` y adjunto del resultado externo |
-| `[~]` | EX-08 ⇄ EX-07 | FE | Seguimiento de remisiones en la orden (estado, cargar el resultado externo) | `ordenes/show.blade.php` | 4–6h | 🟠 | Desde el PR #69/#70 el reporte no muestra remisiones. 2026-11-14, PR #75: selector de estado y contador de finalizadas en `ordenes/show` (hecho por BE; revisar estilo y accesibilidad). Falta: cargar el resultado externo |
+| `[~]` | EX-07 | BE | Remisiones: validar el CUP contra `codigo_cups`, llenar `destino` con el nombre de la sede cuando viene `destino_sede_id`, relación opcional con `examen_id`, estado y adjunto del resultado externo | `Api\OrdenController`, `OrdenRemision`, migración nueva | 6–8h | 🟡 | 2026-11-29: catálogo `Remision`/`IpsExterna`/`ValorRemision`, seeders y precios integrados a órdenes. Falta validar CUP manual contra `codigo_cups`, relacionar con `examen_id` y adjuntar resultado externo. |
+| `[~]` | EX-08 ⇄ EX-07 | FE | Seguimiento de remisiones en la orden (estado, cargar el resultado externo) | `ordenes/show.blade.php` | 4–6h | 🟠 | Selector de estado, contador de finalizadas y selección desde el catálogo/tarifas. Falta cargar o consultar el resultado externo; revisar accesibilidad al completar esa parte. |
 
 ## IM — Impresión y PDF de resultados
 
@@ -240,22 +281,22 @@ Notas para el BE:
 | Estado | ID | Carril | Issue | Ubicación | Esfuerzo | Prio | Notas |
 |---|---|---|---|---|---|---|---|
 | `[x]` | NT-01 | FE | Toasts en lugar de los avisos fijos del encabezado: un solo módulo para los flash de Blade (`success`, `error`, `warning`, `info`) y para las islas React (función `toast()` o evento en `window`). Mantener `role` y `aria-live`; los errores de validación siguen junto a cada campo; los errores no se cierran solos | `layouts/notifications.blade.php`, `resources/js/` | 4–6h | 🟡 | 2026-11-09: módulo propio (`lib/toast.js`, `lib/toastDom.js`, `components/toast`); migrados los flash de Blade, `ExamenDetail`, `FormPersona`, `CrearOrdenComponent` y `TarifasExamenesSede`. `UiNotificationsTest` ampliado |
-| `[~]` | NT-02 | Infra | Un mailer para 2 instancias con 1 repo: **sí se puede.** El código es el mismo y cada instancia tiene su `.env` con `MAIL_*`; pueden compartir la cuenta SMTP o el proveedor y cambiar `MAIL_FROM_NAME`. Falta comprobar: SPF, DKIM y DMARC del dominio remitente, límite de envíos por hora del hosting (se comparte), y colas sin worker (`QUEUE_CONNECTION=database` más un cron con `queue:work --stop-when-empty`) | `.env.example`, `DESPLIEGUE_INSTANCIAS.md` | 3–4h | 🟡 | Hacerlo junto con DT-01 |
+| `[~]` | NT-02 | Infra | Un mailer para 2 instancias con 1 repo: **sí se puede.** El código es el mismo y cada instancia tiene su `.env` con `MAIL_*`; pueden compartir la cuenta SMTP o el proveedor y cambiar `MAIL_FROM_NAME`. Falta comprobar: SPF, DKIM y DMARC del dominio remitente, límite de envíos por hora del hosting (se comparte), y operación de colas en hosting (`QUEUE_CONNECTION=database`; worker persistente o cron con `queue:work --stop-when-empty`) | `.env.example`, `DESPLIEGUE_INSTANCIAS.md` | 3–4h | 🟡 | 2026-11-30: el informe operativo documenta worker y scheduler Docker locales; al revisar el roadmap los servicios estaban detenidos. `.env.example` conserva `MAIL_MAILER=log`. Siguen pendientes SMTP/DNS, entrega en staging y operación en hosting; D-03 sin resolver. |
 | `[?]` | NT-03 | Decisión | Qué se notifica y a quién. Propuesta: "resultados listos" al paciente, con un enlace firmado y con vencimiento al PDF; sin datos clínicos en el asunto ni en el cuerpo, sin adjuntos | — | 1h | 🟡 | Decisión D-03. Depende de IM-01 |
 | `[ ]` | NT-04 | BE | Notification y Mailable, ruta firmada de descarga, cola y tests con `Mail::fake()` | `app/Notifications/`, `routes/web.php` | 8–10h | 🟡 | Antes C-08. WhatsApp queda para una fase posterior |
 | `[ ]` | NT-05 ⇄ NT-04 | FE | Maqueta del correo (plantilla Markdown de Laravel con la marca de la instancia) | `resources/views/mail/` | 2–3h | 🟠 | |
 
 ## AU — Auditoría, bitácora y Habeas Data
 
-**Cómo está hoy:** solo se audita la edición de resultados (`resultado_cambios`). Hay `Log::` en 8 archivos, sin formato común. No se registran lecturas, inicios de sesión ni exportaciones RIPS.
+**Cómo está hoy (2026-11-30):** además de `resultado_cambios`, existe `eventos_actividad` y un monitor administrativo. Se registran parcialmente sesiones, lecturas de historias, exportaciones RIPS, cambios de pacientes/órdenes/resultados y turnos. Faltan cobertura completa, filtro por entidad, política de retención y canal común (AU-01 a AU-04).
 
 | Estado | ID | Carril | Issue | Ubicación | Esfuerzo | Prio | Notas |
 |---|---|---|---|---|---|---|---|
 | `[?]` | AU-01 | Decisión | Política de auditoría y seguridad: eventos que se registran (crear, editar y borrar persona, orden y resultado; ver y descargar reportes; exportar RIPS; inicio de sesión y fallos; cambios de rol), cuánto tiempo se guardan y quién los consulta | `docs/` | 3–4h | 🔴 | Decisión D-04. Marco: Ley 1581 de 2012, Decreto 1377 de 2013 y Resolución 1995 de 1999 (historia clínica). Validar con asesoría legal |
-| `[?]` | AU-02 | BE | Registro de auditoría: usuario, acción, entidad, ID, sede, IP y fecha, más los cambios sin PII en claro. Eventos de modelo por trait u observer; lecturas por middleware | migración nueva, `app/` | 10–14h | 🔴 | Decisión D-08: `spatie/laravel-activitylog` (requiere aprobación) o una tabla propia. Antes I-04 |
+| `[~]` | AU-02 | BE | Registro de auditoría: usuario, acción, entidad, ID, sede, IP y fecha, más los cambios sin PII en claro. Eventos de modelo por trait u observer; lecturas por middleware | migración nueva, `app/` | 10–14h | 🔴 | 2026-11-17: se implementó tabla propia `eventos_actividad` y registro de eventos parciales (sesiones, pacientes, órdenes, resultados, accesos a historia/RIPS, descargas y turnos). Faltan borrados, cambios de rol, algunos cambios de estado, política de retención y definición completa de eventos. |
 | `[ ]` | AU-03 | BE | Canal de log `auditoria` y formato común en los `Log::` existentes; revisar que ninguno escriba PII | `config/logging.php`, `app/` | 2–3h | 🟡 | |
-| `[ ]` | AU-04 ⇄ AU-02 | FE | Bitácora para el admin con filtros por usuario, fecha y entidad | `resources/views/admin/` | 6–8h | 🟡 | |
-| `[ ]` | AU-05 | BE + FE | Autorización de tratamiento de datos en el alta de persona: BE guarda fecha y versión del aviso; FE muestra el aviso y la casilla | `personas`, `FormPersona.jsx` | 4–6h | 🔴 | Requisito de Habeas Data |
+| `[~]` | AU-04 ⇄ AU-02 | FE | Bitácora para el admin con filtros por usuario, fecha y entidad | `resources/views/admin/` | 6–8h | 🟡 | 2026-11-17: monitor `/admin/actividad` para admin, con filtros por usuario, evento y fecha. Falta filtro por entidad/recurso y depende de completar AU-02. |
+| `[?]` | AU-05 | BE + FE | Persistir la autorización de tratamiento de datos y la evidencia/versión acordadas; distinguirla del consentimiento informado por procedimiento | `personas`, `FormPersona.jsx`, procedimientos | 4–6h | 🔴 | 2026-11-30: bloqueado por aprobación funcional/legal sobre finalidad, sujeto, texto/versionado, momento, evidencia y conducta sin autorización. No se encontró persistencia; el aviso actual no acredita consentimiento. Ver AU-01 y el roadmap semanal. |
 | `[ ]` | AU-06 | FE | Páginas de política de privacidad y de seguridad | `resources/views/` | 2h | 🟡 | El texto lo entrega el responsable funcional |
 | `[ ]` | AU-07 | BE | API Resources para no devolver modelos Eloquent completos (reduce la PII expuesta) | `app/Http/Controllers/Api/` | 8–12h | 🟡 | Antes M-09 |
 | `[ ]` | AU-08 | BE | Cifrado en reposo de la PII de pacientes | `personas`, contactos | Por estimar | 🟠 | Antes M-11. Evaluar después de AU-01 |
@@ -266,10 +307,10 @@ Notas para el BE:
 |---|---|---|---|---|---|---|---|
 | `[~]` | DT-01 | Infra | Spike S0: ¿el hosting ejecuta Composer y npm? ¿Qué versión de PHP ofrece? De eso depende si se versionan `vendor/` y `public/build/` | `composer.json`, `.cpanel.yml` | 2–4h | 🔴 | Antes C-04. Ver regla 3 |
 | `[x]` | DT-02 | BE | Borrar el bloque comentado de la ruta `/migracion` | `routes/web.php:28-35` | 0.5h | 🟠 | Hecho en `181b2424` (2026-11-04); se marcó en la revisión del 2026-11-12 |
-| `[ ]` | DT-03 | BE | Quitar cédulas de profesionales de `EmpresaSeeder` y de los valores por defecto de `json_rips` | `EmpresaSeeder`, `ProcedimientoController`, `Api\ResultadosController` | 1h | 🟡 | Resto de C-10 |
-| `[ ]` | DT-14 | BE | `caja()`: clave de caché `Eps`/`EPS` inconsistente y `TestJob` en cada petición sin caché | `AdministracionController.php:14-40` | 1h | 🟠 | Nuevo |
+| `[x]` | DT-03 | BE | Quitar cédulas de profesionales de `EmpresaSeeder` y valores de identificación por defecto de `json_rips` | `EmpresaSeeder`, `DemoSeeder`, `ProcedimientoController`, `Api\ResultadosController` | 1h | 🟡 | 2026-11-30: seeders sintéticos, método legado sin consumidores retirado e identificaciones RIPS derivadas de empresa/profesional configurados. |
+| `[ ]` | DT-14 | BE | `caja()`: clave de caché `Eps`/`EPS` inconsistente y `TestJob` en cada petición sin caché | `AdministracionController.php:14-40` | 1h | 🟠 | 2026-11-30: confirmado por el informe operativo; unificar claves y evitar despachos repetidos. Sin corrección verificada. |
 | `[x]` | DT-04 | BE | `Api\ExamenesController::obtenerPrecio`: publicar la ruta o borrar el método y sus 8 tests `skipped` | `ExamenesPrecioApiTest` | 1–2h | 🟠 | 2026-11-12, PR #72: ruta `GET /api/examenes/precio` publicada y tests activos |
-| `[ ]` | DT-05 | BE | Quitar N+1 del dashboard y del listado de personas | `EmpleadoController::dashboard()`, `Api\ListaPersonasController` | 6–10h | 🟡 | Antes I-05 |
+| `[ ]` | DT-05 | BE | Quitar N+1 del dashboard y del listado de personas | `EmpleadoController::dashboard()`, `Api\ListaPersonasController` | 6–10h | 🟡 | 2026-11-29: se paginan órdenes, pero el dashboard aún carga todos los procedimientos y accede a relaciones sin eager loading completo; sigue pendiente. |
 | `[ ]` | DT-06 | BE | Test de extremo a extremo: orden (con perfil y remisión) → procedimiento → resultado → PDF | `tests/Feature/` | 10–14h | 🔴 | Antes I-08. Completar a medida que cierren EX e IM |
 | `[ ]` | DT-07 | BE + FE | Una sola fuente de verdad para la sede activa (hoy sesión PHP y estado de React) | `resources/js/`, `SedeController` | 3–4h | 🟡 | Resto de M-07 (la caché ya está) |
 | `[?]` | DT-08 | Decisión | Cargador de listas: ¿selección asistida (actual) o importación masiva real? | `ParseadorListaPersonas` | Decisión + 6–10h | 🟡 | Antes I-07. La propuesta comercial ofrece "carga masiva" |
@@ -278,12 +319,13 @@ Notas para el BE:
 | `[ ]` | DT-11 | BE | Transacciones en las operaciones masivas | `ListaPersonasController`, `ReprocesarController` | 2–4h | 🟠 | Antes M-06 |
 | `[ ]` | DT-12 | BE | Validación con Form Requests en lugar de inline | Controllers | 4–8h | 🟠 | Antes M-08. Avanza con ED-02 |
 | `[ ]` | DT-13 | BE | Lógica de controllers a services y unificar web/API (persona, orden, resultados) | 75 controllers | Continuo | 🟠 | Antes I-09 e I-10. Hacerlo al tocar cada módulo |
-| `[ ]` | DT-16 | BE | `json_rips` envía `$paciente->sexo` (`F`/`M`/`I`) en `codSexo`; RIPS espera `H`/`M`/`I`. Volver a `sexo_rips` y restaurar los tests de `Sexo::aRips()` que se borraron | `ProcedimientoController.php:208`, `tests/Unit/SexoTest.php` | 0.5–1h | 🔴 | Nuevo (`b69f5606`). Confirmar con quien hizo el cambio si fue intencional. Sigue abierto el 2026-11-16 (línea 209) |
-| `[ ]` | DT-17 | Infra | Evitar que los tests corran contra MySQL cuando hay caché de configuración: `.env.testing` propio o un guard en `TestCase` que aborte si `DB_DATABASE` no es la de pruebas | `tests/TestCase.php`, `.env.testing.example` | 1h | 🔴 | Nuevo (2026-11-12): un `php artisan test` con `config.php` en caché vació la base de desarrollo. `.env.testing.example` ya existe (2026-10-31); falta el guard en `TestCase` |
-| `[ ]` | DT-18 | Infra | Sacar `public/storage` de git (symlink absoluto a `/var/www/html/...`) y crearlo con `php artisan storage:link` en cada entorno; agregarlo a `.gitignore` y a `DESPLIEGUE_INSTANCIAS.md` | `public/storage`, `.gitignore` | 0.5h | 🟡 | Nuevo (PR #76). Relacionado con DT-01 |
-| `[ ]` | DT-19 | BE | Logos SVG en el reporte: convertir `014.svg`/`015.svg` a PNG o aceptar SVG en `imagenComoDataUri()` (DomPDF los dibuja con limitaciones) | `ConstruirReporteResultados`, `storage/app/public/logos/` | 1–2h | 🟡 | Nuevo (PR #74/#76): hoy el reporte de Biotek sale sin logo |
-| `[?]` | DT-20 | Decisión + BE | «Registro médico» en el reporte: hoy es la cédula del primer `prestador`. Definir si es el registro profesional (campo nuevo en `empleados`), de quién (¿el bacteriólogo que valida cada examen, que ya sale en la firma?) y si va por sede | `ConstruirReporteResultados::datosSede()` | 1–2h | 🟡 | Nuevo (PR #76). Decisión D-09 |
-| `[?]` | DT-21 | Decisión | Una orden con un examen o remisión `ANULADO` ya no se cierra sola (PR #74/#75). Confirmar que es lo esperado o volver a contar `ANULADO` como final | `Orden::sincronizarEstado()` | 0.5h | 🟠 | Nuevo. Decisión D-10 |
+| `[x]` | DT-16 | BE | Exportar `sexo_rips` (`H`/`M`/`I`) y verificar el JSON RIPS completo | `ProcedimientoController.php`, `tests/Feature/RipsExportTest.php` | 0.5–1h | 🔴 | 2026-11-30: prueba de integración compara la respuesta completa con datos sintéticos y valida los tres mapeos. |
+| `[x]` | DT-17 | Infra | Evitar que los tests corran contra MySQL cuando hay caché de configuración | `tests/TestCase.php`, `tests/Feature/TestDatabaseSafetyTest.php` | 1h | 🔴 | 2026-11-30: valida el entorno y la conexión efectiva antes de los rasgos de BD; prueba fail-fast con MySQL sintético. Se documenta el comando Docker habitual. |
+| `[ ]` | DT-18 | Infra | Sacar `public/storage` de git (symlink absoluto a `/var/www/html/...`) y crearlo con `php artisan storage:link` en cada entorno; agregarlo a `.gitignore` y a `DESPLIEGUE_INSTANCIAS.md` | `public/storage`, `.gitignore` | 0.5h | 🟡 | 2026-11-29: el enlace absoluto sigue versionado y no está ignorado. |
+| `[ ]` | DT-19 | BE | Logos SVG en el reporte: convertir `014.svg`/`015.svg` a PNG o aceptar SVG en `imagenComoDataUri()` (DomPDF los dibuja con limitaciones) | `ConstruirReporteResultados`, `storage/app/public/logos/` | 1–2h | 🟡 | 2026-11-29: el helper aún acepta solo MIME PNG/JPEG; los SVG no se incluyen como logo en el PDF. |
+| `[?]` | DT-20 | Decisión + BE | «Registro médico» en el reporte: hoy es la cédula del primer `prestador`. Definir si es el registro profesional (campo nuevo en `empleados`), de quién (¿el bacteriólogo que valida cada examen, que ya sale en la firma?) y si va por sede | `ConstruirReporteResultados::datosSede()` | 1–2h | 🟡 | 2026-11-29: el reporte sigue leyendo `numero_documento` del primer empleado prestador. Decisión D-09 pendiente. |
+| `[?]` | DT-21 | Decisión | Definir si `ANULADO` debe contar como estado final al sincronizar el cierre de una orden | `Orden::sincronizarEstado()` | 0.5h | 🟠 | 2026-11-29: el código actual cuenta `ANULADO` como final y hay pruebas de cierre; falta confirmación funcional de D-10. |
+| `[ ]` | DT-22 | BE / Infra | Registrar `RevertirEstadoProcedimientos` en el scheduler efectivo y verificar que aparezca una sola vez; probar el registro y una ejecución controlada | `routes/console.php`, `bootstrap/app.php`, `app/Console/Kernel.php`, `tests/Feature/` | Por estimar | 🔴 | 2026-11-30: el informe operativo encontró solo `db:backup` en `schedule:list`; el Kernel propio no está conectado al arranque activo. Las pruebas directas de `handle()` no validan la programación. Pendiente de priorización; no implementado en esta revisión. |
 | `[ ]` | DT-15 | BE + FE | Migrar la autenticación de Breeze a Fortify | `routes/auth.php` | 8–12h | 🟠 | Antes M-10. Opcional |
 
 ---
@@ -299,7 +341,7 @@ Notas para el BE:
 | D-05 | ¿Se imprimen solo algunos exámenes de una orden? | IM-03 | Responsable funcional |
 | D-06 | ~~Valores válidos de `sexo`~~ **Resuelta 2026-11-10: catálogo `sexos` con `F`, `I`, `M`** | ED-03 | BE |
 | D-07 | ~~Toasts: librería o módulo propio~~ **Resuelta 2026-11-09: módulo propio** | NT-01 | Ambos |
-| D-08 | Auditoría: `spatie/laravel-activitylog` (necesita aprobación) o tabla propia | AU-02 | Ambos |
+| D-08 | Auditoría: `spatie/laravel-activitylog` o tabla propia | AU-02 | Ambos; la implementación actual usa tabla propia, falta formalizar alcance y retención |
 | D-09 | Qué es el «Registro médico» del reporte y de dónde sale | DT-20 | Responsable funcional |
 | D-10 | ¿Un examen o remisión anulado impide cerrar la orden? | DT-21 | Responsable funcional |
 
@@ -319,7 +361,7 @@ Notas para el BE:
 | IM-02 plantilla del reporte con datos de ejemplo | IM-01 service y ruta del PDF (contrato `$reporte` el primer día) |
 | | DT-01 y NT-02: spike de hosting y correo |
 
-En paralelo, juntos: cerrar D-01, D-02, D-06, D-07 y D-08, y pedir al responsable funcional D-03, D-04 y D-05.
+En paralelo, juntos: cerrar D-01, D-02, D-06 y D-07; formalizar la decisión de implementación y alcance de D-08; y pedir al responsable funcional D-03, D-04 y D-05.
 
 **Iteración 2: perfiles, PDF y onboarding**
 

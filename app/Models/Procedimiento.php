@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Estado;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -29,8 +31,15 @@ class Procedimiento extends Model
 
     public function tieneResultadosPublicados(): bool
     {
-        return in_array($this->estado, [\App\Estado::TERMINADO->value, \App\Estado::ENTREGADO->value], true)
-            && $this->resultado()->whereNotNull('resultado')->whereRaw("TRIM(resultado) <> ''")->exists();
+        if (! in_array($this->estado, [\App\Estado::TERMINADO->value, \App\Estado::ENTREGADO->value], true)) {
+            return false;
+        }
+
+        if ($this->relationLoaded('resultado')) {
+            return $this->resultado->contains(fn (Resultado $resultado) => filled($resultado->resultado));
+        }
+
+        return $this->resultado()->whereNotNull('resultado')->whereRaw("TRIM(resultado) <> ''")->exists();
     }
 
     public function bloqueadoPorRips(): bool
@@ -41,6 +50,24 @@ class Procedimiento extends Model
                 \App\Estado::ENTREGADO->value,
                 \App\Estado::ANULADO->value,
             ], true);
+    }
+
+    public function puedeSolicitarAnulacion(): bool
+    {
+        return ! $this->trashed()
+            && in_array($this->estado, [\App\Estado::PENDIENTE->value, \App\Estado::MUESTRA->value, \App\Estado::PROCESO->value], true)
+            && $this->rips_procesado_at === null
+            && $this->resultados_pdf_descargado_at === null;
+    }
+
+    public function solicitudesAnulacion()
+    {
+        return $this->hasMany(SolicitudAnulacion::class);
+    }
+
+    public function solicitudAnulacionPendiente()
+    {
+        return $this->hasOne(SolicitudAnulacion::class)->where('estado', 'pendiente');
     }
 
     public function orden()
@@ -100,6 +127,15 @@ class Procedimiento extends Model
     {
         return $this->belongsTo(Factura::class);
     }
+    public function ripsEnvio()
+    {
+        return $this->belongsTo(RipsEnvio::class);
+    }
+
+    public function getCuvAttribute(): ?string
+    {
+        return $this->ripsEnvio?->cuv;
+    }
     public function finalidad()
     {
         return $this->belongsTo(Finalidad::class, 'codigo_finalidad', 'codigo');
@@ -129,11 +165,22 @@ class Procedimiento extends Model
     {
         return $query->whereNull('resultados');
     }
+
+    public function scopePendientesDeMuestra(Builder $query): Builder
+    {
+        return $query->where('estado', Estado::PENDIENTE->value);
+    }
+
+    public function scopeOrdenDeMuestra(Builder $query): Builder
+    {
+        return $query->orderByDesc('prioridad_muestra')->orderBy('created_at')->orderBy('id');
+    }
     public function observaciones()
     {
         return $this->morphMany(Observacion::class, 'observable');
     }
     protected $casts = [
+        'prioridad_muestra' => 'integer',
         'fecha' => 'datetime',
         'rips_procesado_at' => 'datetime',
         'resultados_pdf_descargado_at' => 'datetime',

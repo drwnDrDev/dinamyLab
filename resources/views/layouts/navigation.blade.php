@@ -63,8 +63,17 @@
         @endcan
 
         @role('admin')
+            <x-nav-link :href="route('backups.index')" icono="admin" :active="request()->routeIs('backups.*')">
+                Copias de seguridad
+            </x-nav-link>
             <x-nav-link :href="route('actividad.index')" icono="reportes" :active="request()->routeIs('actividad.*')">
                 {{ 'Monitor de eventos' }}
+            </x-nav-link>
+        @endrole
+
+        @role('admin')
+            <x-nav-link :href="route('anulaciones.index')" icono="procedimientos" :active="request()->routeIs('anulaciones.*')">
+                Anulaciones
             </x-nav-link>
         @endrole
 

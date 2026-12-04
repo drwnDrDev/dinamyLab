@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -23,8 +24,7 @@ class RespaldarBaseDeDatos
         }
 
         $directory = $this->directorio();
-        $identity = implode('|', [config('instancias.actual'), $connection['host'] ?? '', $connection['port'] ?? '', $connection['unix_socket'] ?? '', $connection['database']]);
-        $prefix = 'db-'.(Str::slug(config('instancias.actual') ?: 'local') ?: 'instancia').'-'.substr(hash('sha256', $identity), 0, 12).'-';
+        $prefix = $this->prefijo($connection);
         $lock = fopen($directory.'/'.$prefix.'lock', 'c');
 
         if ($lock === false) {
@@ -44,6 +44,66 @@ class RespaldarBaseDeDatos
         } finally {
             fclose($lock);
         }
+    }
+
+    public function listar(): Collection
+    {
+        $directory = $this->directorio();
+        $prefix = $this->prefijo(DB::connection()->getConfig());
+
+        return collect(glob($directory.'/'.$prefix.'*.sql.gz') ?: [])
+            ->filter(fn (string $path) => $this->esCopia($path, $directory, $prefix))
+            ->map(fn (string $path) => [
+                'nombre' => basename($path),
+                'bytes' => filesize($path),
+                'fecha' => filemtime($path),
+            ])
+            ->sortByDesc('nombre')->values();
+    }
+
+    public function ruta(string $nombre): ?string
+    {
+        if (basename($nombre) !== $nombre || str_contains($nombre, '\\')) {
+            return null;
+        }
+
+        $directory = $this->directorio();
+        $prefix = $this->prefijo(DB::connection()->getConfig());
+        $path = $directory.'/'.$nombre;
+
+        return $this->esCopia($path, $directory, $prefix) ? $path : null;
+    }
+
+    public function eliminar(string $nombre): bool
+    {
+        $path = $this->ruta($nombre);
+
+        if ($path === null) {
+            return false;
+        }
+
+        if (! unlink($path)) {
+            throw new RuntimeException('No se pudo eliminar la copia de seguridad.');
+        }
+
+        return true;
+    }
+
+    private function prefijo(array $connection): string
+    {
+        $identity = implode('|', [config('instancias.actual'), $connection['host'] ?? '', $connection['port'] ?? '', $connection['unix_socket'] ?? '', $connection['database'] ?? '']);
+
+        return 'db-'.(Str::slug(config('instancias.actual') ?: 'local') ?: 'instancia').'-'.substr(hash('sha256', $identity), 0, 12).'-';
+    }
+
+    private function esCopia(string $path, string $directory, string $prefix): bool
+    {
+        // Solo archivos completos de esta instancia/conexión, sin enlaces ni rutas externas.
+        return preg_match('/\A'.preg_quote($prefix, '/').'\d{8}_\d{6}_\d{6}-[a-f0-9]{8}\.sql\.gz\z/', basename($path)) === 1
+            && ! is_link($path)
+            && is_file($path)
+            && is_readable($path)
+            && realpath($path) === $directory.DIRECTORY_SEPARATOR.basename($path);
     }
 
     private function directorio(): string

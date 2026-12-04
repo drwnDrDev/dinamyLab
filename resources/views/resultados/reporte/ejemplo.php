@@ -217,7 +217,6 @@ $base = [
         'edad' => '34 años',
         'fecha_nacimiento' => '15-03-1992',
     ],
-    'fecha_emision' => '10-11-2026 14:30',
     'codigo_verificacion' => 'A1B2-C3D4-E5F6',
     'firma' => [
         'src' => $bacteriologa['firma_src'],
@@ -233,6 +232,7 @@ if (($modoEjemplo ?? 'orden') === 'historia') {
     ]);
 
     return $base + [
+        'fecha_reporte' => collect($historia)->map(fn ($examen) => \Carbon\Carbon::createFromFormat('d-m-Y H:i', $examen['fecha_validacion']))->max()->format('d-m-Y H:i'),
         'orden' => null,
         'total_examenes' => count($historia),
         'examenes' => $historia,
@@ -241,6 +241,7 @@ if (($modoEjemplo ?? 'orden') === 'historia') {
 }
 
 return $base + [
+    'fecha_reporte' => collect($examenes)->map(fn ($examen) => \Carbon\Carbon::createFromFormat('d-m-Y H:i', $examen['fecha_validacion']))->max()->format('d-m-Y H:i'),
     'orden' => [
         'numero' => '2026-000154',
         'fecha_atencion' => '10-11-2026',

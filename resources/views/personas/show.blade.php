@@ -14,19 +14,14 @@
                 </p>
             </div>
             <div class="flex gap-2">
-                    @can('editar_persona')
+                    @if($puedeEditar)
                     <a href="{{ route('personas.edit', $persona) }}">
                         <x-primary-button type="button">Editar</x-primary-button>
                     </a>
-                    @endcan
+                    @endif
                 @can('crear_orden')
                 <a href="{{route('ordenes.create',$persona)}}">
                     <x-secondary-button>Nueva Orden</x-secondary-button>
-                </a>
-                @endcan
-                @can('ver_resultado')
-                <a href="{{route('resultados.historia',$persona)}}">
-                    <x-secondary-button>Resultados</x-secondary-button>
                 </a>
                 @endcan
             </div>
@@ -37,120 +32,102 @@
         </div>
 
         <div class="py-4 grid grid-cols-2" id="info">
-            <div class="flex flex-col gap-1 border-b border-borders py-4 pr-2">
-                <p class="text-titles  font-normal leading-normal">Fecha de Nacimiento</p>
-                <p class=" font-normal leading-normal" id="fecha-nacimiento">{{ $persona->fecha_nacimiento ? $persona->fecha_nacimiento->format('d/m/Y') : 'Actualizar Fecha de Nacimiento' }}
-                <span class=" font-ubuntu leading-normal text-sm text-blue-900" id="edad">
-                    @if($persona->fecha_nacimiento)
-                       ( {{ $persona->edad() }})
-                    @endif
-                </span>
-                </p>
-            </div>
-            <div class="flex flex-col gap-1 border-b border-borders py-4 pl-2">
-                <p class="text-titles  font-normal leading-normal">Sexo</p>
-                <p class=" font-normal leading-normal" id="sexo">
-                    {{ $persona->sexo_nombre }}
-                </p>
-            </div>
-            <div class="flex flex-col gap-1 border-b border-borders py-4 pr-2">
-                <p class="text-titles  font-normal leading-normal">Telefonos</p>
+            @if(auth()->user()->hasRole('admin'))
+                <x-personas.inline-field
+                    :persona="$persona" campo="tipo_documento_id" etiqueta="Tipo de documento"
+                    :valor="$persona->tipo_documento_id" tipo="select" :opciones="$tiposDocumento->pluck('nombre', 'id')->all()"
+                    :puede-editar="true"
+                />
+                <x-personas.inline-field
+                    :persona="$persona" campo="numero_documento" etiqueta="Número de documento"
+                    :valor="$persona->numero_documento" :puede-editar="true"
+                />
+            @else
+                <div class="flex flex-col gap-1 border-b border-borders py-4">
+                    <p class="text-titles font-normal leading-normal">Documento</p>
+                    <p class="font-normal leading-normal">{{ $persona->tipo_documento->nombre }} {{ $persona->numero_documento }}</p>
+                </div>
+            @endif
 
-                <p class="font-normal leading-normal" id="telefonos">
-                    @if($persona->telefonos->isEmpty())
-                    No tiene telefonos registrados
-                    @else
-                    @foreach($persona->telefonos as $telefono)
-                    <span>{{ $telefono->numero}}</span>
-                    @endforeach
-                    @endif
+            @foreach([
+                'primer_nombre' => 'Primer nombre',
+                'segundo_nombre' => 'Segundo nombre',
+                'primer_apellido' => 'Primer apellido',
+                'segundo_apellido' => 'Segundo apellido',
+            ] as $campo => $etiqueta)
+                <x-personas.inline-field
+                    :persona="$persona" :campo="$campo" :etiqueta="$etiqueta"
+                    :valor="$persona->{$campo}" :puede-editar="$puedeEditar"
+                />
+            @endforeach
 
-                </p>
-            </div>
+            <x-personas.inline-field
+                :persona="$persona" campo="fecha_nacimiento" etiqueta="Fecha de nacimiento"
+                :valor="$persona->fecha_nacimiento?->format('Y-m-d')"
+                :texto="$persona->fecha_nacimiento ? $persona->fecha_nacimiento->format('d/m/Y').' ('.$persona->edad().')' : null"
+                tipo="date" :puede-editar="$puedeEditar"
+            />
+            <x-personas.inline-field
+                :persona="$persona" campo="sexo" etiqueta="Sexo"
+                :valor="$persona->sexo" :texto="$persona->sexo_nombre"
+                tipo="select" :opciones="\App\Models\Sexo::opciones()" :puede-editar="$puedeEditar"
+            />
 
-            <!-- se debe procurar mostrar todos los elementos asi no existan datos -->
+            @forelse($persona->telefonos as $telefono)
+                <x-personas.inline-field
+                    :persona="$persona" campo="telefono" etiqueta="Teléfono"
+                    :valor="$telefono->numero" tipo="tel" :telefono-id="$telefono->id"
+                    :puede-editar="$puedeEditar"
+                />
+            @empty
+                <x-personas.inline-field
+                    :persona="$persona" campo="telefono" etiqueta="Teléfono"
+                    tipo="tel" texto="No tiene teléfono registrado" :puede-editar="$puedeEditar"
+                />
+            @endforelse
 
-    @isset($persona->direccion)
-        <div class="flex flex-col gap-1 border-b border-borders py-4 pl-2">
-            <p class="text-titles  font-normal leading-normal">Muncipio</p>
-            <p class=" font-normal leading-normal">{{ $persona->direccion->municipio->municipio ?? 'Sin Municipio' }}-{{ $persona->direccion->municipio->departamento ?? 'Sin Departamento' }}</p>
-        </div>
-
-        <div class="flex flex-col gap-1 border-b border-borders py-4 pr-2">
-            <p class="text-titles  font-normal leading-normal">Dirección</p>
-            <p class=" font-normal leading-normal">{{ $persona->direccion->direccion ?? 'Sin Dirección' }}</p>
-        </div>
-    @else
-    <form method="POST" id="direccion-form" class="max-w-md">
-        @csrf
-        <div class="flex flex-col gap-1 border-b border-borders py-4 pl-2">
-            <p class="text-titles  font-normal leading-normal">Muncipio</p>
-            <input type="text" name="municipio"
-                    class="border-b border-borders py-2"
-                    placeholder="Ingrese el municipio">
-        </div>
-
-        <div class="flex flex-col gap-1 border-b border-borders py-4 pr-2">
-            <p class="text-titles  font-normal leading-normal">Dirección</p>
-            <input  type="text" name="direccion"
-                    class="border-b border-borders py-2"
-                    placeholder="Ingrese la dirección">
-        </div>
-    </form>
-    @endisset
-            <div class="flex flex-col gap-1 border-b border-borders py-4 pr-2">
-                <p class="text-titles  font-normal leading-normal">EPS</p>
-                <p class=" font-normal leading-normal" id="eps">{{ optional($persona->afiliacionSalud)->eps?? 'Sin Información'}}</p>
-            </div>
-            <div>
-                <p class="text-titles  font-normal leading-normal">Tipo de Afiliación</p>
-                <p class=" font-normal leading-normal" id="tipo-afiliacion">{{optional($persona->afiliacionSalud)->tipoAfiliacion->codigo ?? NULL}} - {{ optional($persona->afiliacionSalud)->tipoAfiliacion->descripcion ?? 'Sin Información'}}</p>
-            </div>
+            @php
+                $direccionPaciente = $persona->direccion;
+                $municipioActual = $direccionPaciente?->municipio;
+                $textoMunicipio = $municipioActual
+                    ? $municipioActual->municipio.' - '.$municipioActual->departamento
+                    : 'Sin municipio';
+                $afiliacion = $persona->afiliacionSalud;
+                $tipoAfiliacion = $afiliacion?->tipoAfiliacion;
+            @endphp
+            <x-personas.inline-field
+                :persona="$persona" campo="municipio_id" etiqueta="Municipio"
+                :valor="$direccionPaciente?->municipio_id" :texto="$textoMunicipio"
+                tipo="select" :opciones="$municipios->pluck('municipio', 'id')->all()"
+                :puede-editar="$puedeEditar"
+            />
+            <x-personas.inline-field
+                :persona="$persona" campo="direccion" etiqueta="Dirección"
+                :valor="$direccionPaciente?->direccion" :puede-editar="$puedeEditar"
+            />
+            <x-personas.inline-field
+                :persona="$persona" campo="eps" etiqueta="EPS"
+                :valor="$afiliacion?->eps" :puede-editar="$puedeEditar"
+            />
+            <x-personas.inline-field
+                :persona="$persona" campo="tipo_afiliacion" etiqueta="Tipo de afiliación"
+                :valor="$afiliacion?->tipo_afiliacion"
+                :texto="$tipoAfiliacion ? $tipoAfiliacion->codigo.' - '.$tipoAfiliacion->nombre : null"
+                tipo="select" :opciones="$tiposAfiliacion->pluck('nombre', 'codigo')->all()"
+                :puede-editar="$puedeEditar"
+            />
         </div>
 
         <div class="flex border-b border-borders">
-        <h2 class="text-2xl font-bold leading-tight tracking-[-0.015em] p-4 border-b-4 border-primary">Historia Clínica</h2>
+            <h2 class="text-2xl font-bold leading-tight tracking-[-0.015em] p-4 border-b-4 border-primary">Historia Clínica</h2>
         </div>
-        <div class="py-4" id="historia">
-            <div class="flex overflow-hidden rounded-xl border border-borders">
-                @isset($procedimientos['terminado'])
-                <table class="flex-1">
-                    <thead>
-                        <tr class="">
-                            <th class="px-4 py-3 text-left text-text w-40 text-sm font-medium leading-normal">{{'Fecha'}}</th>
-                            <th class="px-4 py-3 text-left text-text w-40 text-sm font-medium leading-normal">{{'Examen'}}</th>
-                            <th class="px-4 py-3 text-left text-text w-40 text-sm font-medium leading-normal">{{'Estado'}}</th>
-                            <th class="px-4 py-3 text-left text-text w-40 text-sm font-medium leading-normal">{{'Resultado'}}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($procedimientos['terminado'] as $procedimiento)
-
-                        <tr class="border-t border-borders hover:bg-secondary">
-                            <td class="px-3 py-4"><span class="w-40">{{ $procedimiento->fecha}}</span></td>
-                            <td class="px-3 py-4"><span class="w-40">{{ $procedimiento->orden_id }}</span></td>
-                            <td class="px-3 py-4"><span class="w-60">{{ $procedimiento->examen->nombre }}</span></td>
-                            <td class="px-3 py-4">
-                                @can('ver_resultado')
-                                    <a href="{{ route('resultados.show', $procedimiento) }}">
-                                        <span class="w-40 text-titles">{{ $procedimiento->estado }}</span>
-                                    </a>
-                                @else
-                                    <a href="{{ route('procedimientos.show', $procedimiento) }}">
-                                        <span class="w-40 text-titles">{{ $procedimiento->estado }}</span>
-                                    </a>
-                                @endcan
-                            </td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-                @else
-
-                <p class="self-center p-4">No existen registros aun</p>
-
-                @endisset
-            </div>
+        <div class="py-4" id="historia-clinica">
+            <p class="mb-3 text-titles">La historia clínica es de solo lectura y puede seleccionarse para imprimir o guardar.</p>
+            @can('ver_resultado')
+                <a href="{{ route('resultados.historia', $persona) }}">
+                    <x-primary-button type="button">Seleccionar y descargar historia clínica</x-primary-button>
+                </a>
+            @endcan
         </div>
 
         @unless(auth()->user()->hasRole('agente'))

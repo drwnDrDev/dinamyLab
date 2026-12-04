@@ -11,7 +11,7 @@ const TrashIcon = () => (
 const formatCOP = (value) =>
   new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(value);
 
-const TablaExamenes = ({ examenes, remisiones = [], onRemove, onCantidadChange, onChangeValores }) => {
+const TablaExamenes = ({ examenes, remisiones = [], onRemove, onCantidadChange, onChangeValores, mostrarResumen = true }) => {
   const [abono, setAbono] = useState(0);
   const [descuento, setDescuento] = useState(0);
   const [abonoActive, setAbonoActive] = useState(false);
@@ -38,9 +38,10 @@ const TablaExamenes = ({ examenes, remisiones = [], onRemove, onCantidadChange, 
   const descuentoExcede = descuentoActive && descuento > subtotal;
 
   useEffect(() => {
+    if (!mostrarResumen) return;
     onChangeValores('total', total);
     onChangeValores('abono', abonoActive ? abono : 0);
-  }, [total, abono, abonoActive]);
+  }, [total, abono, abonoActive, mostrarResumen]);
 
   const chipClass = (active) =>
     `px-3 py-1.5 text-sm rounded-md border font-medium transition-colors ${
@@ -86,6 +87,7 @@ const TablaExamenes = ({ examenes, remisiones = [], onRemove, onCantidadChange, 
                 </td>
                 <td className="px-2 py-2 text-center">
                   <button
+                    type="button"
                     onClick={() => onRemove(idx)}
                     className="text-red-400 hover:text-red-600 transition-colors p-1 rounded hover:bg-red-50"
                     title="Quitar examen"
@@ -100,7 +102,7 @@ const TablaExamenes = ({ examenes, remisiones = [], onRemove, onCantidadChange, 
       </table>}
 
       {/* Panel de resumen financiero — separado visualmente de la tabla */}
-      <div className="mt-4 flex items-start justify-between gap-6 bg-secondary rounded-lg p-4">
+      {mostrarResumen && <div className="mt-4 flex items-start justify-between gap-6 bg-secondary rounded-lg p-4">
 
         {/* Columna izquierda: controles */}
         <div className="flex flex-col gap-2">
@@ -182,7 +184,7 @@ const TablaExamenes = ({ examenes, remisiones = [], onRemove, onCantidadChange, 
           )}
 
         </div>
-      </div>
+      </div>}
     </div>
   );
 };

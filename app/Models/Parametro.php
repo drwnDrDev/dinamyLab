@@ -14,7 +14,7 @@ class Parametro extends Model
         'posicion',
         'tipo_dato',
         'slug',
-        'por_defecto',
+        'default',
         'unidades',
         'metodo',
         'examen_id'

@@ -9,8 +9,7 @@ use Illuminate\Support\Facades\Hash;
 /**
  * Datos de demostración para desarrollo local. No usar en producción.
  *
- * Reproduce el seeding histórico: catálogo completo, usuarios de ejemplo y
- * las dos empresas de prueba (Biotek y San Pablo).
+ * Crea usuarios sintéticos y catálogos para desarrollo local.
  */
 class DemoSeeder extends Seeder
 {
@@ -19,24 +18,24 @@ class DemoSeeder extends Seeder
         $this->call(CatalogoBaseSeeder::class);
 
         $admin = User::factory()->create([
-            'name' => 'Admin Genenral',
-            'email' => 'admon@dinamycode.com',
-            'password' => Hash::make('DinamycodeDC'),
+            'name' => 'Admin Demo',
+            'email' => 'admin.demo@example.test',
+            'password' => Hash::make('password'),
         ]);
         $prestador = User::factory()->create([
-            'name' => 'Claudia Patricia Buitrago',
-            'email' => 'cpbuitrago69@yahoo.com',
-            'password' => Hash::make('Danielito2006'),
+            'name' => 'Profesional Demo',
+            'email' => 'profesional.demo@example.test',
+            'password' => Hash::make('password'),
         ]);
         $coordinador = User::factory()->create([
-            'name' => 'Toma de muestras AM',
-            'email' => 'coordinador1@dinamycode.com',
-            'password' => Hash::make('BiotekBosa26'),
+            'name' => 'Agente Demo AM',
+            'email' => 'agente.am@example.test',
+            'password' => Hash::make('password'),
         ]);
         $empleado = User::factory()->create([
-            'name' => 'Toma de muestras PM',
-            'email' => 'coordinador2@dinamycode.com',
-            'password' => Hash::make('BiotekBosa20'),
+            'name' => 'Agente Demo PM',
+            'email' => 'agente.pm@example.test',
+            'password' => Hash::make('password'),
         ]);
 
         $empleado->assignRole('agente');

@@ -7,6 +7,9 @@
         {{ 'Reportes médicos' }}
     </h2>
 </x-slot>
+<nav class="mx-auto flex max-w-7xl justify-end px-4 pt-4" aria-label="Secciones de reportes">
+    <a href="{{ route('reportes.cuv.index') }}" class="btn btn-secondary">CUV, facturas y RIPS →</a>
+</nav>
 <div class="max-w-7xl mx-auto flex items-center justify-between py-4">
 
 <div class="w-full md:w-1/2 grid sm:grid-cols-2 justify-center p-3 mx-auto bg-white rounded-lg border border-gray-200 shadow-md print:hidden">
@@ -46,19 +49,29 @@
     <div class="form-group w-full">
         <x-input-label for="sede_id" :value="'Sedes'" />
         <select name="sede_id" id="sede_id" class="block mt-1 w-full border-gray-300 focus:border-violet-500 focus:ring-violet-500 rounded-md shadow-sm">
-            @php($sedeActivaId = session('sede')?->id)
+            @php($sedeActivaId = old('sede_id', session('sede')?->id))
             @foreach($sedes as $sede)
                 <option value="{{$sede->id}}" @selected($sede->id == $sedeActivaId)>{{$sede->nombre}}</option>
             @endforeach
         </select>
+        <x-input-error :messages="$errors->get('sede_id')" class="mt-2" />
+    </div>
+    <div class="form-group w-full">
+        <x-input-label for="numero_factura" :value="'Número de factura'" />
+        <x-text-input name="numero_factura" id="numero_factura" type="text" :value="old('numero_factura')"
+            maxlength="20" pattern="[A-Za-z0-9]+" placeholder="Automático al generar" aria-describedby="ayuda_numero_factura" class="block mt-1 w-full uppercase" />
+        <p id="ayuda_numero_factura" class="mt-2 text-sm text-gray-700">Déjelo vacío para asignar un consecutivo único (año + consecutivo). Si ya tiene número de factura, ingréselo aquí: hasta 20 letras y números. No se permite reutilizarlo en otro envío.</p>
+        <x-input-error :messages="$errors->get('numero_factura')" class="mt-2" />
     </div>
     <div class="form-group w-5/12">
-        <x-input-label for="fecha_inicio" :value="'Fecha de inicio'" />
-        <x-date-input name="fecha_inicio" id="fecha_inicio"/>
+        <x-input-label for="fecha_inicio_rips" :value="'Fecha de inicio'" />
+        <input type="date" name="fecha_inicio" id="fecha_inicio_rips" value="{{ old('fecha_inicio', $startDate->toDateString()) }}" class="h-8 p-2 border-borders focus:border-primary focus:ring-primary rounded-md">
+        <x-input-error :messages="$errors->get('fecha_inicio')" class="mt-2" />
     </div>
     <div class="form-group w-5/12">
-        <x-input-label for="fecha_fin" :value="'Fecha de finalización'" />
-        <x-date-input name="fecha_fin" id="fecha_fin"/>
+        <x-input-label for="fecha_fin_rips" :value="'Fecha de finalización'" />
+        <input type="date" name="fecha_fin" id="fecha_fin_rips" value="{{ old('fecha_fin', $endDate->toDateString()) }}" class="h-8 p-2 border-borders focus:border-primary focus:ring-primary rounded-md">
+        <x-input-error :messages="$errors->get('fecha_fin')" class="mt-2" />
     </div>
 
     <x-primary-button class="bg-violet-600 h-10">{{'Generar reporte'}}</x-primary-button>

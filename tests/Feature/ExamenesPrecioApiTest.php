@@ -110,6 +110,23 @@ class ExamenesPrecioApiTest extends TestCase
             ->assertJsonFragment(['nombre' => 'Perfil metabólico']);
     }
 
+    public function test_selector_de_orden_solo_recibe_examenes_activos_incluso_dentro_de_un_grupo(): void
+    {
+        $inactivo = Examen::factory()->create(['activo' => false, 'nivel' => 100]);
+        $categoria = Categoria::create(['nombre' => 'Grupo mixto']);
+        $categoria->examenes()->attach([$this->examen->id, $inactivo->id]);
+
+        $this->actingAs($this->user, 'sanctum')->getJson('/api/examenes?activo=1')
+            ->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $this->examen->id)
+            ->assertJsonFragment(['nombre' => 'Grupo mixto'])
+            ->assertJsonMissing(['id' => $inactivo->id, 'nombre' => $inactivo->nombre]);
+
+        $this->getJson('/api/examenes')->assertOk()->assertJsonCount(2, 'data');
+        $inactivo->update(['activo' => true]);
+        $this->getJson('/api/examenes?activo=1')->assertOk()->assertJsonCount(2, 'data');
+    }
+
     /**
      * Prueba: Valida que examen_id sea requerido
      */

@@ -11,6 +11,17 @@ enum Estado: string
     case ENTREGADO = 'entregado';
     case ANULADO = 'anulado';
 
+    public function siguiente(): ?self
+    {
+        return match ($this) {
+            self::PENDIENTE => self::MUESTRA,
+            self::MUESTRA => self::PROCESO,
+            self::PROCESO => self::TERMINADO,
+            self::TERMINADO => self::ENTREGADO,
+            self::ENTREGADO, self::ANULADO => null,
+        };
+    }
+
 
     public function nombre(): string
     {
