@@ -3,47 +3,36 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Orden;
-use App\Models\Procedimiento;
+use App\Models\Empleado;
 use App\Services\ControlSede;
+use App\Services\ResumenDashboard;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, ResumenDashboard $resumen)
     {
-        $usuario = $request->user();
-        $sede = $usuario->hasRole('admin')
-            ? $request->session()->get('sede')
-            : ControlSede::autorizarSedeActiva($request);
-        $empleado = \App\Models\Empleado::where('user_id', $usuario->id)->first();
-        $ordenes = $usuario->hasRole('admin')
-            ? Orden::all()
-            : Orden::where('sede_id', $sede->id)->get();
-        $procedimientos = $usuario->hasRole('admin')
-            ? Procedimiento::all()
-            : Procedimiento::where('sede_id', $sede->id)->get();
-        $procedimientosByExamen = $procedimientos->groupBy('examen_id')->map(function ($group) {
-            return [
-                'examen' => $group->first()->examen->nombre,
-                
-                'count' => $group->count(),
-            ];
-        })->sortByDesc('count')->values();
-
-        $procedimientosByEstado = $procedimientos->groupBy('estado')->map->count();
-
-        $pacientesHoy = $procedimientos->unique(function ($item) {
-            return $item->orden->paciente_id;
-        })->count();
+        $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
+        ]);
+        $sedeId = $request->user()->hasRole('admin')
+            ? null
+            : ControlSede::autorizarSedeActiva($request)->id;
+        $ordenes = $resumen->ordenes(null)
+            ->when($sedeId !== null, fn ($query) => $query->where('sede_id', $sedeId))
+            ->paginate($request->integer('per_page', 5));
 
         return response()->json([
-            'ordenes' => $ordenes,
-            'empleado' => $empleado,
-            'procedimientosByExamen' => $procedimientosByExamen,
-            'procedimientosByEstado' => $procedimientosByEstado,
-            'pacientesHoy' => $pacientesHoy
-        ]);
+            ...$resumen->calcular($sedeId),
+            'ordenes' => $ordenes->items(),
+            'ordenesMeta' => [
+                'current_page' => $ordenes->currentPage(),
+                'last_page' => $ordenes->lastPage(),
+                'per_page' => $ordenes->perPage(),
+                'total' => $ordenes->total(),
+            ],
+            'empleado' => Empleado::where('user_id', $request->user()->id)->first(),
+        ])->header('Cache-Control', 'no-store');
     }
-
 }

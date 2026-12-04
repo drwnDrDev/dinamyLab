@@ -49,6 +49,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [EmpleadoController::class, 'select'])
         ->middleware('can:ver_persona')
         ->name('dashboard');
+    Route::get('/inicio/resumen', [EmpleadoController::class, 'resumenDashboard'])
+        ->middleware('can:ver_persona')
+        ->name('inicio.resumen');
     Route::get('/inicio', [EmpleadoController::class, 'dashboard'])
         ->middleware('can:ver_persona')
         ->name('inicio');

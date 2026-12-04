@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Empleado;
 use App\Models\Sede;
 use App\Services\ControlSede;
-use App\TipoDocumento;
+use App\Services\ResumenDashboard;
 use Illuminate\Http\Request;
 
 class EmpleadoController extends Controller
@@ -66,49 +66,32 @@ class EmpleadoController extends Controller
         //
     }
 
-    public function dashboard( )
+    public function dashboard(Request $request, ResumenDashboard $resumen)
     {
-        $usuario = auth()->user();
-        $sede = session('sede');
-
-        if (! $sede && ! $usuario->hasRole('admin')) {
+        $usuario = $request->user();
+        if (! $request->session()->has('sede') && ! $usuario->hasRole('admin')) {
             return redirect()->route('dashboard')
                 ->with('error', 'Selecciona una sede para continuar.');
         }
 
-        if (! $usuario->hasRole('admin')) {
-            ControlSede::autorizarSedeActiva(request());
-        }
+        $sedeId = $usuario->hasRole('admin')
+            ? null
+            : ControlSede::autorizarSedeActiva($request)->id;
         $empleado = Empleado::where('user_id', $usuario->id)->first();
-        $ordenesQuery = \App\Models\Orden::with(['paciente', 'procedimientos']);
-        if (! $usuario->hasRole('admin')) {
-            $ordenesQuery->whereHas('procedimientos', function ($query) use ($sede) {
-                $query->where('sede_id', $sede->id);
-            });
-        }
-        $ordenes = $ordenesQuery->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate(5)
-            ->withQueryString();
-        $procedimientos = $usuario->hasRole('admin') ? \App\Models\Procedimiento::all() :  \App\Models\Procedimiento::where('sede_id', $sede->id)->get();
+        $ordenes = $resumen->ordenes($sedeId)
+            ->paginate(5)->withQueryString();
 
-        $procedimientosByExamen = $procedimientos->groupBy('examen_id')->map(function ($group) {
-            return [
-                'examen' => $group->first()->examen->nombre,
-                'id' => $group->first()->examen->id,
-                'count' => $group->count(),
-            ];
-        })->sortByDesc('count')->values();
+        return view('dashboard', compact('empleado', 'ordenes'));
+    }
 
+    public function resumenDashboard(Request $request, ResumenDashboard $resumen)
+    {
+        $sedeId = $request->user()->hasRole('admin')
+            ? null
+            : ControlSede::autorizarSedeActiva($request)->id;
 
-        $procedimientosPendientes = $procedimientos->where('estado', 'en proceso');
-
-        $pacientesHoy = $procedimientos->unique(function ($item) {
-            return $item->orden->paciente_id;
-        })->count();
-
-
-        return view('dashboard', compact('procedimientosPendientes', 'empleado', 'procedimientos', 'procedimientosByExamen', 'pacientesHoy', 'ordenes'));
+        return response()->view('dashboard.resumen', $resumen->calcular($sedeId))
+            ->header('Cache-Control', 'no-store');
     }
 
     public function select()
