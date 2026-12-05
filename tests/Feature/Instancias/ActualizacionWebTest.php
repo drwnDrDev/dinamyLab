@@ -5,9 +5,11 @@ namespace Tests\Feature\Instancias;
 use App\Models\User;
 use Database\Seeders\RolesYPermisosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -87,6 +89,21 @@ PHP);
         $this->assertFalse(Schema::hasTable('actualizacion_web_prueba'));
     }
 
+    public function test_el_menu_no_bloquea_la_aplicacion_si_una_cache_antigua_no_contiene_las_rutas_nuevas(): void
+    {
+        $rutas = new RouteCollection;
+        foreach ($this->app['router']->getRoutes() as $ruta) {
+            if (! str_starts_with($ruta->getName() ?? '', 'actualizaciones.')) {
+                $rutas->add($ruta);
+            }
+        }
+        $this->app['router']->setRoutes($rutas);
+        $this->app['url']->setRoutes($rutas);
+        $this->assertFalse(Route::has('actualizaciones.index'));
+        Artisan::shouldReceive('call')->never();
+        $this->get(route('profile.edit'))->assertOk()->assertDontSee('Actualizaciones');
+    }
+
     public function test_el_navegador_accede_desde_peploy_test_y_los_get_no_aplican_migraciones(): void
     {
         Artisan::shouldReceive('call')->never();
@@ -94,6 +111,52 @@ PHP);
         $this->get(route('actualizaciones.index'))->assertOk()->assertSee('Aplicar actualizaciones');
         $this->getJson(route('actualizaciones.estado'))->assertOk()->assertJsonPath('ejecucion', null);
         $this->assertFalse(Schema::hasTable('actualizacion_web_prueba'));
+    }
+
+    public function test_el_estado_inicial_y_los_formularios_funcionan_sin_cargar_el_paquete_javascript(): void
+    {
+        Artisan::shouldReceive('call')->never();
+        $respuesta = $this->get(route('actualizaciones.index'))->assertOk()
+            ->assertSee('Listo para comprobar y aplicar las actualizaciones pendientes.')
+            ->assertDontSee('Consultando el estado')
+            ->assertSee(asset('js/actualizaciones.js').'?v=', false)
+            ->assertSee('data-actualizador-web', false);
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="UTF-8">'.$respuesta->getContent());
+        $xpath = new \DOMXPath($dom);
+        $boton = $xpath->query('//*[@data-aplicar]')->item(0);
+        $this->assertFalse($boton->hasAttribute('disabled'));
+        $this->assertSame('POST', $xpath->query('//form[@data-aplicar-form]')->item(0)->getAttribute('method'));
+        $this->assertSame('GET', $xpath->query('//form[@data-consultar-form]')->item(0)->getAttribute('method'));
+        $this->getJson(route('actualizaciones.index'))->assertOk()->assertJsonPath('ejecucion', null)->assertJsonCount(0, 'pasos');
+        $this->assertFalse(Schema::hasTable('actualizacion_web_prueba'));
+    }
+
+    public function test_se_puede_preparar_y_aplicar_un_paso_con_formularios_html(): void
+    {
+        Artisan::shouldReceive('call')->never();
+        $this->post(route('actualizaciones.iniciar'))->assertRedirect(route('actualizaciones.index'));
+        $this->assertFalse(Schema::hasTable('actualizacion_web_prueba'));
+        $estado = $this->getJson(route('actualizaciones.estado'))->assertOk()->json();
+        $this->get(route('actualizaciones.index'))->assertOk()->assertSee('Aplicar siguiente paso')
+            ->assertSee('2026_12_05_900001_crear_prueba');
+        $this->post(route('actualizaciones.avanzar'), ['ejecucion' => $estado['ejecucion'], 'paso' => $estado['siguiente']])
+            ->assertRedirect(route('actualizaciones.index'));
+        $this->assertTrue(Schema::hasTable('actualizacion_web_prueba'));
+        $this->assertFalse(Schema::hasColumn('actualizacion_web_prueba', 'nuevo'));
+        $this->get(route('actualizaciones.index'))->assertOk()->assertSee('1 de 5 pasos completados.');
+        $this->post(route('actualizaciones.avanzar'), ['ejecucion' => $estado['ejecucion'], 'paso' => $estado['siguiente']])
+            ->assertRedirect(route('actualizaciones.index'))->assertSessionHas('error');
+        $this->assertFalse(Schema::hasColumn('actualizacion_web_prueba', 'nuevo'));
+    }
+
+    public function test_un_error_de_almacenamiento_se_muestra_en_el_html_sin_esperar_javascript(): void
+    {
+        $archivo = $this->directorio.'/no-es-directorio';
+        file_put_contents($archivo, 'Prueba');
+        config(['actualizaciones.directorio' => $archivo]);
+        $this->get(route('actualizaciones.index'))->assertOk()->assertSee('No se pudo consultar el estado')
+            ->assertSee('permisos de storage')->assertDontSee('Consultando el estado');
     }
 
     public function test_las_mutaciones_requieren_csrf(): void

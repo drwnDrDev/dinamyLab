@@ -66,9 +66,11 @@
             <x-nav-link :href="route('backups.index')" icono="admin" :active="request()->routeIs('backups.*')">
                 Copias de seguridad
             </x-nav-link>
-            <x-nav-link :href="route('actualizaciones.index')" icono="admin" :active="request()->routeIs('actualizaciones.*')">
-                Actualizaciones
-            </x-nav-link>
+            @if (\Illuminate\Support\Facades\Route::has('actualizaciones.index'))
+                <x-nav-link :href="route('actualizaciones.index')" icono="admin" :active="request()->routeIs('actualizaciones.*')">
+                    Actualizaciones
+                </x-nav-link>
+            @endif
             <x-nav-link :href="route('actividad.index')" icono="reportes" :active="request()->routeIs('actividad.*')">
                 {{ 'Monitor de eventos' }}
             </x-nav-link>

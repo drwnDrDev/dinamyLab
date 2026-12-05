@@ -16,7 +16,6 @@ import { montarEdicionesResultados } from './lib/edicionResultadosDom';
 import { montarAlertasFechaProcedimiento } from './lib/fechaProcedimiento';
 import { montarAvanceProcedimientos } from './lib/estadoProcedimiento';
 import { montarResumenDashboard } from './lib/dashboard';
-import { montarActualizaciones } from './lib/actualizaciones';
 
 // Toasts: flash de Blade y window.toast() para el JS de las vistas.
 window.toast = toast;
@@ -27,7 +26,6 @@ montarEdicionesResultados();
 montarAlertasFechaProcedimiento();
 montarAvanceProcedimientos();
 montarResumenDashboard();
-montarActualizaciones();
 
 // Renderizado condicional basado en la presencia de elementos en el DOM
 

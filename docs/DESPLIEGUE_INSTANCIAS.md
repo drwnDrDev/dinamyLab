@@ -192,6 +192,12 @@ desde terminal.
    regenerable. No borrar `packages.php`, `services.php`, el directorio completo
    ni archivos de datos de `storage`. Si se configuró `APP_ROUTES_CACHE`, usar el
    archivo indicado por esa configuración.
+   Si aparece `Route [actualizaciones.index] not defined` en el menú, la vista
+   nueva está intentando usar una ruta que la aplicación aún no tiene registrada.
+   Confirmar que se sincronizó `routes/web.php` y retirar esa caché de rutas.
+   El menú comprueba ahora si existe la ruta y omite el enlace mientras no esté
+   disponible, para que el resto de la aplicación siga funcionando. No se
+   ejecutan comandos ni migraciones al dibujar el menú.
 3. Ingresar como administrador y abrir **Actualizaciones** en el menú, o acceder
    directamente a `/admin/actualizaciones`. `/peploy-test` también lleva al panel
    cuando se abre desde el navegador; con `Accept: application/json` conserva el
@@ -200,11 +206,29 @@ desde terminal.
    cPanel o la exportación de phpMyAdmin. El actualizador no requiere ejecutar un
    respaldo y migraciones dentro de una misma petición prolongada.
 5. Pulsar **Aplicar actualizaciones**. La preparación solo construye el plan;
-   el navegador envía después un POST por migración, seguido de un POST por cada
-   reconstrucción de caché: configuración, rutas y vistas. La pantalla muestra
-   cada paso y su resultado. No necesita comandos shell, colas ni un cron.
+   con JavaScript, el navegador envía después un POST por migración, seguido de
+   un POST por cada reconstrucción de caché: configuración, rutas y vistas.
+   Si el script no carga, el formulario prepara el plan y después muestra
+   **Aplicar siguiente paso**. Ese botón ejecuta un solo paso y vuelve al panel.
+   **Consultar estado** también funciona como recarga normal de la página.
+   No necesita comandos shell, colas ni un cron.
 6. Al completar, comprobar el inicio de sesión y los listados habituales. Las
    migraciones aplicadas se reconocen por el registro de Laravel y no se repiten.
+
+El estado inicial se consulta y muestra desde PHP. El módulo del panel se carga
+por separado desde `public/js/actualizaciones.js`, con una versión derivada de su
+contenido para evitar una copia antigua en caché. Sincronizar también ese archivo;
+el panel no depende del paquete React/Vite para consultar o aplicar por formularios.
+El estado JSON puede consultarse desde `/admin/actualizaciones/estado` o solicitando
+`Accept: application/json` a `/admin/actualizaciones`.
+
+Si el hosting muestra la pantalla antigua con «Consultando el estado…» de forma
+permanente, comprobar que recibió la vista actualizada y recargar la página. Si es
+necesario, retirar los archivos PHP compilados de `storage/framework/views` desde
+el Administrador de archivos, conservando la carpeta y sus permisos. No borrar
+archivos de `storage/app/private/actualizaciones`: contienen el avance y los
+bloqueos de seguridad. En producción, `public/hot` no debe existir: apunta al
+servidor Vite de desarrollo; retirarlo únicamente del hosting si está presente.
 
 El acceso exige sesión de administrador y los POST usan CSRF. El servidor decide
 los archivos y comandos permitidos; el navegador no puede enviar una ruta de

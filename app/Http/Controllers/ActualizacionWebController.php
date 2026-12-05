@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\ActualizarAplicacionWeb;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
@@ -12,9 +13,21 @@ use Throwable;
 
 class ActualizacionWebController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request, ActualizarAplicacionWeb $actualizador): Response|JsonResponse
     {
-        return response()->view('admin.actualizaciones.index')->header('Cache-Control', 'private, no-store');
+        if ($request->expectsJson()) {
+            return $this->estado($actualizador);
+        }
+        $estadoActual = null;
+        $errorActual = null;
+        try {
+            $estadoActual = $actualizador->estado();
+        } catch (Throwable $exception) {
+            $errorActual = $exception instanceof HttpExceptionInterface ? $exception->getMessage() : $this->registrarError($exception);
+        }
+
+        return response()->view('admin.actualizaciones.index', compact('estadoActual', 'errorActual'))
+            ->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
     }
 
     public function estado(ActualizarAplicacionWeb $actualizador): JsonResponse
@@ -22,31 +35,47 @@ class ActualizacionWebController extends Controller
         return $this->responder(fn () => $actualizador->estado());
     }
 
-    public function iniciar(Request $request, ActualizarAplicacionWeb $actualizador): JsonResponse
+    public function iniciar(Request $request, ActualizarAplicacionWeb $actualizador): JsonResponse|RedirectResponse
     {
-        return $this->responder(fn () => $actualizador->iniciar($request->user()->id));
+        return $this->responder(fn () => $actualizador->iniciar($request->user()->id), true);
     }
 
-    public function avanzar(Request $request, ActualizarAplicacionWeb $actualizador): JsonResponse
+    public function avanzar(Request $request, ActualizarAplicacionWeb $actualizador): JsonResponse|RedirectResponse
     {
         $datos = $request->validate([
             'ejecucion' => ['required', 'uuid'], 'paso' => ['required', 'string', 'max:180'],
         ]);
 
-        return $this->responder(fn () => $actualizador->avanzar($datos['ejecucion'], $datos['paso']));
+        return $this->responder(fn () => $actualizador->avanzar($datos['ejecucion'], $datos['paso']), true);
     }
 
-    private function responder(callable $accion): JsonResponse
+    private function responder(callable $accion, bool $formulario = false): JsonResponse|RedirectResponse
     {
+        $volver = $formulario && ! request()->expectsJson();
         try {
-            $respuesta = response()->json($accion());
+            $estado = $accion();
         } catch (HttpExceptionInterface $exception) {
+            if ($volver) {
+                return to_route('actualizaciones.index')->with('error', $exception->getMessage());
+            }
             throw $exception;
         } catch (Throwable $exception) {
-            Log::error('No se pudo acceder al actualizador web.', ['tipo_error' => class_basename($exception)]);
-            $respuesta = response()->json(['message' => 'No se pudo consultar la actualización. Revise la conexión de base de datos, los permisos de storage y el registro del servidor.'], 503);
+            $mensaje = $this->registrarError($exception);
+            if ($volver) {
+                return to_route('actualizaciones.index')->with('error', $mensaje);
+            }
+
+            return response()->json(['message' => $mensaje], 503)->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
         }
 
-        return $respuesta->header('Cache-Control', 'private, no-store');
+        return $volver ? to_route('actualizaciones.index')
+            : response()->json($estado)->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
+    }
+
+    private function registrarError(Throwable $exception): string
+    {
+        Log::error('No se pudo acceder al actualizador web.', ['tipo_error' => class_basename($exception)]);
+
+        return 'No se pudo consultar la actualización. Revise la conexión de base de datos, los permisos de storage y el registro del servidor.';
     }
 }
