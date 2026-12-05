@@ -201,6 +201,56 @@ aplicados por esos seeders o por SQL directo.
 
 Ejecutar primero en una instancia, verificar, y luego en la otra.
 
+### Diagnóstico `/peploy-test` y solicitudes bloqueadas
+
+La ruta `/peploy-test` (se conserva esa escritura por compatibilidad) es un
+diagnóstico de solo lectura para administradores autenticados. Responde con
+`estado: web_disponible`, comprueba la presencia del manifest de frontend y el
+estado de las cachés de configuración/rutas. No ejecuta Artisan, no aplica
+migraciones y no verifica el estado de la base de datos. `/up` sigue siendo la
+comprobación pública básica.
+
+La versión anterior de esta ruta borraba cachés y ejecutaba `migrate:status`,
+`migrate --pretend --force` y `migrate --force` dentro de una petición HTTP
+pública. Esa petición podía ocupar un proceso PHP durante una migración o una
+espera de bloqueo en MySQL, sin una respuesta útil para identificar el paso.
+Reabrir la página podía iniciar otra ejecución simultánea.
+
+Después de sincronizar este cambio, reconstruir las rutas desde la terminal de
+la instancia para eliminar la definición anterior cacheada:
+
+```bash
+php artisan route:cache
+```
+
+Si la petición anterior continúa activa, primero revisar en el hosting los
+procesos PHP y, desde una conexión a la base de esa instancia, el estado de las
+consultas. No lanzar otra migración mientras siga ejecutándose la anterior.
+Una consulta de diagnóstico que no imprime el contenido de las sentencias es:
+
+```sql
+SELECT ID, COMMAND, TIME, STATE
+FROM information_schema.PROCESSLIST
+WHERE DB = DATABASE() AND ID <> CONNECTION_ID();
+```
+
+Si aparece una espera de bloqueo de metadatos, identificar la sesión que mantiene
+el bloqueo con las herramientas del hosting antes de interrumpir procesos.
+Tras una interrupción, comprobar `migrate:status` y el esquema: MySQL puede haber
+aplicado parte del DDL aunque la migración no haya quedado registrada.
+
+Con la ejecución anterior resuelta, aplicar las migraciones como paso explícito
+en terminal, siguiendo las precauciones de §3 y conservando la salida de cada
+paso. La terminal de cPanel o SSH permite ver en cuál se detiene:
+
+```bash
+php artisan migrate:status
+php artisan migrate --force -v
+```
+
+No usar `refresh` ni ejecutar el despliegue como una ruta web. Si un comando
+falla, resolverlo antes de continuar con las cachés o reabrir la aplicación.
+
 ---
 
 ## 4. Operación

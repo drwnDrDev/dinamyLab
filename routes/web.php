@@ -6,6 +6,7 @@ use App\Http\Controllers\ConvenioController;
 use App\Http\Controllers\CodigoCupController;
 use App\Http\Controllers\CodigoDiagnosticoController;
 use App\Http\Controllers\EmpleadoController;
+use App\Http\Controllers\EstadoDespliegueController;
 use App\Http\Controllers\FacturaController;
 use App\Http\Controllers\OrdenController;
 use App\Http\Controllers\PersonaController;
@@ -33,16 +34,9 @@ Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
     Route::get('/reprocesar/exportar', [ReprocesarController::class, 'exportar'])->name('reprocesar.exportar');
 });
 
-Route::get('/peploy-test', function () {
-    Artisan::call('config:clear');
-    Artisan::call('cache:clear');
-    Artisan::call('route:clear');
-    Artisan::call('view:clear');
-    Artisan::call('migrate:status');
-    Artisan::call('migrate --pretend --force');
-    Artisan::call('migrate --force');
-    Artisan::call('migrate:status');
-})->name('deploy-test');
+Route::get('/peploy-test', EstadoDespliegueController::class)
+    ->middleware(['auth', 'verified', 'role:admin'])
+    ->name('deploy-test');
 
 Route::middleware('auth')->group(function () {
     Route::get('/anulaciones', [SolicitudAnulacionController::class, 'index'])
