@@ -33,6 +33,17 @@ Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
     Route::get('/reprocesar/exportar', [ReprocesarController::class, 'exportar'])->name('reprocesar.exportar');
 });
 
+Route::get('/peploy-test', function () {
+    Artisan::call('config:clear');
+    Artisan::call('cache:clear');
+    Artisan::call('route:clear');
+    Artisan::call('view:clear');
+    Artisan::call('migrate:status');
+    Artisan::call('migrate --pretend --force');
+    Artisan::call('migrate --force');
+    Artisan::call('migrate:status');
+})->name('deploy-test');
+
 Route::middleware('auth')->group(function () {
     Route::get('/anulaciones', [SolicitudAnulacionController::class, 'index'])
         ->middleware('role:admin')->name('anulaciones.index');
