@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\FalloRespaldo;
 use App\Services\RegistrarActividad;
 use App\Services\RespaldarBaseDeDatos;
 use Illuminate\Http\RedirectResponse;
@@ -38,6 +39,7 @@ class BackupController extends Controller
             'ultima' => $copias->first(),
             'zona' => config('backups.timezone'),
             'error' => $error,
+            'limitacion' => $backups->limitacion(),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -48,7 +50,10 @@ class BackupController extends Controller
         } catch (Throwable $exception) {
             $this->registrarError('crear', $exception);
 
-            return to_route('backups.index')->with('error', 'No se pudo crear la copia. Compruebe que no haya otro respaldo en ejecución y revise el registro del servidor.');
+            $motivo = $exception instanceof FalloRespaldo ? $exception->getMessage()
+                : 'El servidor no pudo completar el respaldo. Revise el registro o genere una copia desde cPanel/phpMyAdmin.';
+
+            return to_route('backups.index')->with('error', 'No se pudo crear la copia. '.$motivo);
         }
 
         RegistrarActividad::registrar('backup.creado', detalles: ['archivo' => basename($path)], usarContextoSesion: false);

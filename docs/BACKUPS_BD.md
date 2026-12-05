@@ -2,7 +2,7 @@
 
 El comando `php artisan db:backup` exporta el esquema y los datos de la conexión
 predeterminada de Laravel, incluidos vistas y triggers. Usa la configuración
-resuelta de la conexión (`DB_*` o `DB_URL`) y el cliente `mysqldump` de MySQL.
+resuelta de la conexión (`DB_*` o `DB_URL`) y un cliente `mysqldump` de MySQL o `mariadb-dump` de MariaDB.
 No instala dependencias nuevas. Las rutinas y eventos SQL no se exportan; la
 aplicación no los utiliza.
 
@@ -58,6 +58,45 @@ La creación manual se ejecuta durante la solicitud web y puede tardar varios
 minutos. Para bases grandes, ajustar los límites de tiempo de PHP y del servidor
 web a la duración esperada o ejecutar `php artisan db:backup` por consola; los
 respaldos programados siguen funcionando por consola.
+
+## Hosting compartido con `proc_open` deshabilitado
+
+La creación desde la aplicación necesita que PHP pueda iniciar el cliente externo
+mediante `proc_open`. El acceso o no a una consola es independiente de ese permiso.
+Si el registro indica `The Process class relies on proc_open, which is not available
+on your PHP installation`, el proveedor deshabilitó esa función en el PHP que sirve
+la web. La aplicación no puede cambiar esa restricción.
+
+La pantalla comprueba `proc_open`, gzip y la disponibilidad de un cliente ejecutable
+antes de ofrecer la creación. Si falta alguno, muestra el motivo y deshabilita el
+botón. Un POST directo vuelve a comprobarlo y no crea archivos temporales ni inicia
+un volcado. Las copias existentes siguen disponibles para descarga y eliminación.
+El mensaje de otro respaldo en ejecución se utiliza únicamente cuando el bloqueo
+está realmente ocupado; los motivos controlados se muestran sin rutas privadas,
+SQL ni credenciales.
+
+Para obtener una copia sin consola mientras exista esa limitación:
+
+1. En cPanel, abrir **Copias de seguridad** o su asistente y descargar la copia de
+   la base de datos correspondiente a esta instalación.
+2. Como alternativa, abrir **phpMyAdmin**, seleccionar la base de datos de esta
+   instancia y exportar todas sus tablas en formato SQL con estructura y datos.
+3. Conservar el archivo descargado antes de aplicar las migraciones. No ejecutar
+   cambios de estructura mientras se obtiene la copia y comprobar su restauración
+   en una base separada, como se describe en el manual de restauración.
+
+Si se quiere usar el botón de la aplicación, solicitar al proveedor que habilite
+`proc_open` para la versión PHP de la web y confirme la ruta de `mysqldump` o
+`mariadb-dump`. La pantalla detecta la disponibilidad en cada visita; no necesita
+una migración para habilitar el botón después de corregir el entorno. Si hay que
+cambiar `DB_BACKUP_BINARY` en `.env`, reconstruir la configuración desde el panel
+**Actualizaciones**.
+
+Cuando el valor predeterminado `mysqldump` no está disponible, se busca también
+`mariadb-dump`. Una ruta explícita configurada se respeta y no se sustituye por
+otra. El cliente de MariaDB no recibe la opción exclusiva de MySQL
+`--set-gtid-purged=OFF`. Estas comprobaciones buscan archivos ejecutables; no lanzan
+comandos shell al abrir la pantalla.
 
 ## Docker
 
