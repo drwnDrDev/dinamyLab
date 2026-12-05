@@ -32,7 +32,9 @@ export function montarActualizaciones(raiz = document) {
             body: datos ? JSON.stringify(datos) : undefined,
             signal: AbortSignal.timeout(datos ? 45000 : 10000),
         });
-        const resultado = await respuesta.json();
+        const resultado = await respuesta.json().catch(() => {
+            throw new Error('El servidor no devolvió un estado válido. Recargue la página para comprobar la sesión y consultar el avance.');
+        });
         if (!respuesta.ok) throw new Error(respuesta.status === 419 ? 'La sesión caducó. Recargue la página e ingrese nuevamente.' : resultado.message || 'No se pudo completar la petición.');
         return resultado;
     }

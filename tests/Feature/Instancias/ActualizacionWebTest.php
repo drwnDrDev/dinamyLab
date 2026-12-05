@@ -114,6 +114,16 @@ PHP);
         $this->assertSame(0600, fileperms($this->directorio.'/privado/estado.json') & 0777);
     }
 
+    public function test_funciona_aunque_la_cache_de_configuracion_aun_no_incluya_el_archivo_nuevo(): void
+    {
+        $this->app->useStoragePath($this->directorio.'/storage');
+        config(['actualizaciones' => null]);
+        Artisan::shouldReceive('call')->never();
+        $inicio = $this->iniciar();
+        $this->assertCount(3, $inicio['pasos']);
+        $this->assertFileExists($this->directorio.'/storage/app/private/actualizaciones/estado.json');
+    }
+
     public function test_aplica_una_migracion_por_peticion_y_conserva_los_registros(): void
     {
         Artisan::shouldReceive('call')->never();

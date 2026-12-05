@@ -180,6 +180,55 @@ Ejecutar una sola vez por cliente.
 ## 3. Migraciones
 
 Son un paso **manual y explícito**, nunca parte del deploy automático.
+Se pueden aplicar desde el panel de administración o, cuando exista acceso,
+desde terminal.
+
+### Hosting compartido sin consola
+
+1. Sincronizar por completo el código y los archivos compilados de `public/build`.
+   Se generan antes de subir la versión; no hace falta instalar Node en el hosting.
+2. Si las rutas nuevas no aparecen, abrir el **Administrador de archivos de cPanel**
+   y retirar únicamente `bootstrap/cache/routes-v7.php` (si existe). Es una caché
+   regenerable. No borrar `packages.php`, `services.php`, el directorio completo
+   ni archivos de datos de `storage`. Si se configuró `APP_ROUTES_CACHE`, usar el
+   archivo indicado por esa configuración.
+3. Ingresar como administrador y abrir **Actualizaciones** en el menú, o acceder
+   directamente a `/admin/actualizaciones`. `/peploy-test` también lleva al panel
+   cuando se abre desde el navegador; con `Accept: application/json` conserva el
+   diagnóstico básico.
+4. Conservar una copia reciente desde **Copias de seguridad**, el respaldo de
+   cPanel o la exportación de phpMyAdmin. El actualizador no requiere ejecutar un
+   respaldo y migraciones dentro de una misma petición prolongada.
+5. Pulsar **Aplicar actualizaciones**. La preparación solo construye el plan;
+   el navegador envía después un POST por migración, seguido de un POST por cada
+   reconstrucción de caché: configuración, rutas y vistas. La pantalla muestra
+   cada paso y su resultado. No necesita comandos shell, colas ni un cron.
+6. Al completar, comprobar el inicio de sesión y los listados habituales. Las
+   migraciones aplicadas se reconocen por el registro de Laravel y no se repiten.
+
+El acceso exige sesión de administrador y los POST usan CSRF. El servidor decide
+los archivos y comandos permitidos; el navegador no puede enviar una ruta de
+archivo ni un comando Artisan arbitrario. El plan y sus resultados se guardan
+con permisos privados en `storage/app/private/actualizaciones`, vinculados a la
+conexión de base de datos de esa instancia y excluidos de Git. Un bloqueo de
+archivo impide que dos peticiones apliquen pasos simultáneos en la misma instancia.
+El panel también funciona si la caché de configuración todavía no incluye su
+nuevo archivo de configuración; la reconstruye al final.
+
+Si se pierde una respuesta, usar **Consultar estado** antes de reanudar. Si la
+migración quedó registrada, se reconoce como completada. Si se interrumpió o
+falló sin quedar registrada, se detiene la secuencia: revisar desde el hosting o
+phpMyAdmin si hubo DDL parcial antes de corregir el esquema y su registro. No
+borrar `estado.json` para forzar una repetición. Una reconstrucción de caché sí
+puede reanudarse desde el panel porque no vuelve a ejecutar las migraciones.
+
+En MySQL/MariaDB, cada migración limita a cinco segundos la espera por bloqueos
+solo en su conexión y restaura después los valores anteriores. Eso limita las
+esperas de bloqueo, no la duración total de una operación DDL: una migración
+pesada todavía puede superar los límites del hosting. La pantalla registra ese
+paso para su revisión y no aumenta ilimitadamente el tiempo de ejecución de PHP.
+
+### Cuando hay acceso a terminal
 
 ```bash
 cd ~/apps/<cliente>
@@ -204,10 +253,10 @@ Ejecutar primero en una instancia, verificar, y luego en la otra.
 ### Diagnóstico `/peploy-test` y solicitudes bloqueadas
 
 La ruta `/peploy-test` (se conserva esa escritura por compatibilidad) es un
-diagnóstico de solo lectura para administradores autenticados. Responde con
-`estado: web_disponible`, comprueba la presencia del manifest de frontend y el
-estado de las cachés de configuración/rutas. No ejecuta Artisan, no aplica
-migraciones y no verifica el estado de la base de datos. `/up` sigue siendo la
+acceso al panel para administradores autenticados. Su respuesta JSON de diagnóstico
+indica `estado: web_disponible`, comprueba la presencia del manifest de frontend y
+el estado de las cachés de configuración/rutas. El GET no ejecuta Artisan, no
+aplica migraciones y no verifica el estado de la base de datos. `/up` sigue siendo la
 comprobación pública básica.
 
 La versión anterior de esta ruta borraba cachés y ejecutaba `migrate:status`,
@@ -216,8 +265,9 @@ pública. Esa petición podía ocupar un proceso PHP durante una migración o un
 espera de bloqueo en MySQL, sin una respuesta útil para identificar el paso.
 Reabrir la página podía iniciar otra ejecución simultánea.
 
-Después de sincronizar este cambio, reconstruir las rutas desde la terminal de
-la instancia para eliminar la definición anterior cacheada:
+Después de sincronizar este cambio, retirar la definición anterior cacheada con
+el Administrador de archivos como se indica arriba, o reconstruir las rutas desde
+terminal si está disponible:
 
 ```bash
 php artisan route:cache
@@ -248,8 +298,9 @@ php artisan migrate:status
 php artisan migrate --force -v
 ```
 
-No usar `refresh` ni ejecutar el despliegue como una ruta web. Si un comando
-falla, resolverlo antes de continuar con las cachés o reabrir la aplicación.
+No usar `refresh` ni volver a exponer migraciones en un GET público. Usar los
+POST del panel por pasos o la terminal. Si una migración falla, resolverla antes
+de continuar con las cachés.
 
 ---
 

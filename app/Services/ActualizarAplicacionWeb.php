@@ -102,7 +102,9 @@ class ActualizarAplicacionWeb
                 $paso['fin'] = now()->toIso8601String();
             } catch (Throwable $exception) {
                 $paso['estado'] = 'error';
-                $paso['error'] = $this->mensajeError($exception);
+                $paso['error'] = $paso['tipo'] === 'cache'
+                    ? 'No se pudo reconstruir la caché. Revise los permisos de bootstrap/cache y storage/framework/views y el registro del servidor; después puede reanudar este paso.'
+                    : $this->mensajeError($exception);
                 Log::error('Falló un paso de actualización web.', [
                     'ejecucion' => $estado['id'], 'paso' => $paso['id'],
                     'tipo_error' => class_basename($exception),
@@ -123,13 +125,13 @@ class ActualizarAplicacionWeb
         }
         $conexion = DB::connection();
         $limites = null;
-        if (in_array($conexion->getDriverName(), ['mysql', 'mariadb'], true)) {
-            $limites = $conexion->selectOne('SELECT @@SESSION.lock_wait_timeout AS ddl, @@SESSION.innodb_lock_wait_timeout AS filas');
-            $espera = max(1, (int) config('actualizaciones.espera_bloqueos', 5));
-            $conexion->statement('SET SESSION lock_wait_timeout = '.$espera);
-            $conexion->statement('SET SESSION innodb_lock_wait_timeout = '.$espera);
-        }
         try {
+            if (in_array($conexion->getDriverName(), ['mysql', 'mariadb'], true)) {
+                $limites = $conexion->selectOne('SELECT @@SESSION.lock_wait_timeout AS ddl, @@SESSION.innodb_lock_wait_timeout AS filas');
+                $espera = max(1, (int) config('actualizaciones.espera_bloqueos', 5));
+                $conexion->statement('SET SESSION lock_wait_timeout = '.$espera);
+                $conexion->statement('SET SESSION innodb_lock_wait_timeout = '.$espera);
+            }
             $this->migrador->setOutput(new NullOutput);
             $this->migrador->run([$archivo], ['step' => true]);
             if (! in_array($paso['nombre'], $this->migrador->getRepository()->getRan(), true)) {
@@ -199,7 +201,7 @@ class ActualizarAplicacionWeb
             throw new RuntimeException('No existe el registro de migraciones.');
         }
 
-        return $this->migrador->getMigrationFiles([config('actualizaciones.migraciones')]);
+        return $this->migrador->getMigrationFiles([config('actualizaciones.migraciones', database_path('migrations'))]);
     }
 
     private function mensajeError(Throwable $exception): string
@@ -230,7 +232,7 @@ class ActualizarAplicacionWeb
 
     private function abrirBloqueo()
     {
-        $directorio = (string) config('actualizaciones.directorio');
+        $directorio = $this->directorio();
         if (! is_dir($directorio) && ! mkdir($directorio, 0700, true) && ! is_dir($directorio)) {
             throw new RuntimeException('No se pudo preparar el almacenamiento de actualizaciones.');
         }
@@ -251,7 +253,7 @@ class ActualizarAplicacionWeb
 
     private function leer(): ?array
     {
-        $ruta = config('actualizaciones.directorio').'/estado.json';
+        $ruta = $this->directorio().'/estado.json';
 
         $estado = is_file($ruta) ? json_decode(file_get_contents($ruta), true, flags: JSON_THROW_ON_ERROR) : null;
         if ($estado && ($estado['conexion'] ?? null) !== $this->conexion()) {
@@ -269,9 +271,14 @@ class ActualizarAplicacionWeb
             array_flip(['driver', 'host', 'port', 'database', 'unix_socket']))], JSON_THROW_ON_ERROR));
     }
 
+    private function directorio(): string
+    {
+        return (string) config('actualizaciones.directorio', storage_path('app/private/actualizaciones'));
+    }
+
     private function guardar(array $estado): void
     {
-        $ruta = config('actualizaciones.directorio').'/estado.json';
+        $ruta = $this->directorio().'/estado.json';
         $temporal = tempnam(dirname($ruta), '.actualizacion-');
         try {
             if ($temporal === false || ! chmod($temporal, 0600)

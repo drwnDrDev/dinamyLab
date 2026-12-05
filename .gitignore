@@ -5,6 +5,7 @@
 /storage/pail
 /storage/app/private/backups/
 /storage/app/private/legacy/
+/storage/app/private/actualizaciones/
 /public/hot
 .env
 .env.testing
