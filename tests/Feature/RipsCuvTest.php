@@ -45,7 +45,7 @@ class RipsCuvTest extends TestCase
         $this->assertSame($cuv, $entregado->fresh()->cuv);
         $this->assertNull($pendiente->fresh()->cuv);
         $this->assertNull($anulado->fresh()->cuv);
-        $this->assertNotNull($anulado->fresh()->rips_procesado_at);
+        $this->assertNull($anulado->fresh()->rips_procesado_at);
         $this->assertNull($anulado->fresh()->rips_envio_id);
         $this->assertNotNull($envio->fresh()->cuv_registrado_at);
         $this->assertSame(auth()->id(), $envio->fresh()->cuv_registrado_por);
@@ -197,7 +197,7 @@ class RipsCuvTest extends TestCase
         // Diferir su comprobación permite simular la actualización con datos previos.
         DB::statement('PRAGMA defer_foreign_keys = ON');
         $migracion->down();
-        DB::table('procedimientos')->where('id', $anulado->id)->update(['rips_envio_id' => $envio->id]);
+        DB::table('procedimientos')->where('id', $anulado->id)->update(['rips_envio_id' => $envio->id, 'rips_procesado_at' => now()]);
         $migracion->up();
 
         $this->assertNull($anulado->fresh()->rips_envio_id);

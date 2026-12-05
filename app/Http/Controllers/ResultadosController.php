@@ -30,7 +30,7 @@ class ResultadosController extends Controller
         $filters = $request->validate(['busqueda' => 'nullable|string|max:100']);
         $busqueda = trim($filters['busqueda'] ?? '');
         $resultados = Procedimiento::with(['orden.paciente', 'resultado', 'examen'])
-            ->whereHas('resultado')
+            ->conResultadosPublicados()
             ->where('estado', Estado::TERMINADO)
             ->when($sede, fn ($query) => $query->where('sede_id', $sede->id))
             ->where('updated_at', '>=', now()->subDays(2))
@@ -56,15 +56,25 @@ class ResultadosController extends Controller
     {
         $this->autorizarSede(request(), $procedimiento);
 
+        if ($procedimiento->terminado_manualmente_at !== null) {
+            return redirect()->route('procedimientos.show', $procedimiento)
+                ->with('warning', 'Finalizado manualmente: no tiene un resultado publicado para imprimir.');
+        }
+
         if (request()->user()->hasRole('agente') && ! $procedimiento->tieneResultadosPublicados()) {
+            if (in_array($procedimiento->estado, [Estado::TERMINADO->value, Estado::ENTREGADO->value], true)) {
+                return redirect()->route('procedimientos.show', $procedimiento)
+                    ->with('warning', 'Este procedimiento está finalizado sin resultados capturados para imprimir.');
+            }
             return redirect()->route('dashboard')
                 ->with('warning', 'No tienes permisos para crear o completar resultados de este procedimiento.');
         }
 
         $procedimiento->load(['orden.paciente', 'resultado', 'sede']);
 
-        if ($procedimiento->resultado->isEmpty()) {
+        if (! $procedimiento->resultado->contains(fn ($resultado) => filled($resultado->resultado))) {
             $destino = request()->user()->hasRole('prestador')
+                && ! in_array($procedimiento->estado, [Estado::TERMINADO->value, Estado::ENTREGADO->value, Estado::ANULADO->value], true)
                 ? 'resultados.create'
                 : 'procedimientos.show';
 
@@ -106,7 +116,7 @@ class ResultadosController extends Controller
             'enPdf' => false,
             'urlVolver' => route('ordenes.show', $orden),
             'urlPdf' => route('resultados.reporte_pdf', $orden),
-            'tokenImpresion' => ActividadController::tokenImpresion($orden->procedimientos()->whereHas('resultado')->whereIn('estado', [Estado::TERMINADO->value, Estado::ENTREGADO->value])->get()),
+            'tokenImpresion' => ActividadController::tokenImpresion($orden->procedimientos()->conResultadosPublicados()->get()),
         ]);
     }
 
@@ -116,8 +126,7 @@ class ResultadosController extends Controller
         [$reporte, $contenidoPdf] = DB::transaction(function () use ($orden, $construirReporte) {
             $procedimientos = Procedimiento::query()
                 ->where('orden_id', $orden->id)
-                ->whereIn('estado', [Estado::TERMINADO->value, Estado::ENTREGADO->value])
-                ->whereHas('resultado')
+                ->conResultadosPublicados()
                 ->lockForUpdate()
                 ->get();
             $reporte = $construirReporte->paraOrden($orden);
@@ -277,8 +286,7 @@ class ResultadosController extends Controller
         $ordenes = Orden::where('paciente_id', $persona->id)
             ->when($sede, fn ($query) => $query->where('sede_id', $sede->id))
             ->with(['procedimientos' => fn ($query) => $query
-                ->whereIn('estado', [Estado::TERMINADO->value, Estado::ENTREGADO->value])
-                ->whereHas('resultado')
+                ->conResultadosPublicados()
                 ->with(['examen', 'empleado.user'])])
             ->orderBy('updated_at', 'desc')
             ->get();
@@ -293,6 +301,7 @@ class ResultadosController extends Controller
     public function print_resultado(Procedimiento $procedimiento)
     {
         ControlSede::autorizarProcedimiento(request(), $procedimiento);
+        abort_unless($procedimiento->tieneResultadosPublicados(), 409, 'No hay resultados publicados para imprimir.');
         $procedimiento->load(['orden.paciente', 'resultado', 'sede', 'examen.parametros.opciones']);
         $parametros = EscogerReferencia::obtenerResultados($procedimiento);
 
@@ -321,8 +330,7 @@ class ResultadosController extends Controller
         $procedimientos = Procedimiento::when($sede, fn ($query) => $query->where('sede_id', $sede->id))
             ->whereHas('orden', fn ($orden) => $orden->where('paciente_id', $persona->id))
             ->whereIn('id', $validated['procedimientos'])
-            ->whereIn('estado', [Estado::TERMINADO->value, Estado::ENTREGADO->value])
-            ->whereHas('resultado')
+            ->conResultadosPublicados()
             ->with(['orden', 'examen', 'empleado.user'])
             ->orderBy('id')
             ->get();

@@ -31,6 +31,9 @@ class Procedimiento extends Model
 
     public function tieneResultadosPublicados(): bool
     {
+        if ($this->terminado_manualmente_at !== null) {
+            return false;
+        }
         if (! in_array($this->estado, [\App\Estado::TERMINADO->value, \App\Estado::ENTREGADO->value], true)) {
             return false;
         }
@@ -171,6 +174,29 @@ class Procedimiento extends Model
         return $query->where('estado', Estado::PENDIENTE->value);
     }
 
+    public function scopePendientesDeRips(Builder $query): Builder
+    {
+        return $query->whereIn('estado', [Estado::TERMINADO->value, Estado::ENTREGADO->value])
+            ->whereNull('rips_procesado_at')->whereNull('rips_envio_id')->whereHas('orden');
+    }
+
+    public function scopeConResultadosPublicados(Builder $query): Builder
+    {
+        return $query->whereIn('estado', [Estado::TERMINADO->value, Estado::ENTREGADO->value])
+            ->whereNull('terminado_manualmente_at')
+            ->whereHas('resultado', fn ($resultados) => $resultados->whereNotNull('resultado')->whereRaw("TRIM(resultado) <> ''"));
+    }
+
+    public function registrarFinalizacionManual(string $estado): void
+    {
+        $finales = [Estado::TERMINADO->value, Estado::ENTREGADO->value];
+        if (in_array($estado, $finales, true) && ! in_array($this->estado, $finales, true)) {
+            $this->terminado_manualmente_at = now();
+        } elseif (in_array($estado, [Estado::PENDIENTE->value, Estado::MUESTRA->value, Estado::PROCESO->value], true)) {
+            $this->terminado_manualmente_at = null;
+        }
+    }
+
     public function scopeOrdenDeMuestra(Builder $query): Builder
     {
         return $query->orderByDesc('prioridad_muestra')->orderBy('created_at')->orderBy('id');
@@ -184,6 +210,7 @@ class Procedimiento extends Model
         'fecha' => 'datetime',
         'rips_procesado_at' => 'datetime',
         'resultados_pdf_descargado_at' => 'datetime',
+        'terminado_manualmente_at' => 'datetime',
     ];
 
 

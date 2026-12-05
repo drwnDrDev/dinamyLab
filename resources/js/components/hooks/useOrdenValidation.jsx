@@ -51,9 +51,15 @@ const validationRules = {
     message: "Debe seleccionar una modalidad válida"
   },
 
+  descuento: {
+    required: false,
+    validate: (value) => value === undefined || (Number.isFinite(Number(value)) && Number(value) >= 0),
+    message: "El descuento no puede ser negativo"
+  },
+
   abono: {
     required: false,
-    validate: (value, formData) => !formData || value <= (formData.total || 0),
+    validate: (value, formData) => Number.isFinite(Number(value)) && Number(value) >= 0 && value <= (formData.total || 0),
     message: "El abono no puede exceder el total"
   },
   

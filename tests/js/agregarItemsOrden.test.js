@@ -6,10 +6,12 @@ import { createServer } from 'vite';
 
 let servidor;
 let AgregarItemsOrden;
+let TablaExamenes;
 
 before(async () => {
     servidor = await createServer({ configFile: false, server: { middlewareMode: true }, logLevel: 'error' });
     ({ default: AgregarItemsOrden } = await servidor.ssrLoadModule('/resources/js/components/AgregarItemsOrden.jsx'));
+    ({ default: TablaExamenes } = await servidor.ssrLoadModule('/resources/js/components/TablaExamenes.jsx'));
 });
 
 after(async () => servidor?.close());
@@ -46,4 +48,18 @@ test('sin nuevas selecciones no reenvía los elementos que ya estaban en la orde
     }));
     assert.match(html, /No hay exámenes ni remisiones nuevos para agregar/);
     assert.doesNotMatch(html, /name="examenes_nuevos|name="nuevas_remisiones/);
+});
+
+test('volver al paso de exámenes recupera descuento y abono guardados en el formulario', () => {
+    const html = renderToStaticMarkup(React.createElement(TablaExamenes, {
+        examenes: [{ id: 12, nombre: 'Hemograma', valor: 20000, cantidad: 2 }],
+        remisiones: [{ valor: 30000 }],
+        descuentoInicial: 10000,
+        abonoInicial: 20000,
+        onChangeValores() {},
+    }));
+    assert.match(html, /id="input-descuento"[^>]*value="10000"/);
+    assert.match(html, /id="input-abono"[^>]*value="20000"/);
+    assert.match(html, /60\.000/);
+    assert.match(html, /40\.000/);
 });

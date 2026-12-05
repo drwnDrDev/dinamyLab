@@ -15,9 +15,9 @@ use App\Models\TipoDocumento;
 use App\Http\Requests\OrdenStoreRequest;
 use App\Models\ContactoEmergencia;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use App\Models\Procedimiento;
 use App\Services\ControlSede;
+use App\Services\CalcularPagoOrden;
 use App\Services\PrepararRemision;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -113,8 +113,8 @@ class OrdenController extends Controller
         }
 
         // Consolidar los exámenes solicitados en una sola pasada
-        $examenesSolicitados = collect($request->input('examenes', []))
-            ->filter(fn($cantidad) => !is_null($cantidad) && $cantidad != 0);
+        $examenesSolicitados = collect($request->validated('examenes'))
+            ->mapWithKeys(fn ($examen) => [(int) $examen['id'] => (int) $examen['cantidad']]);
 
         if ($examenesSolicitados->isEmpty()) {
             return redirect()->back()->withErrors(['examenes' => 'Debe seleccionar al menos un examen.'])->withInput();
@@ -122,16 +122,6 @@ class OrdenController extends Controller
 
         $examenesData = Examen::whereIn('id', $examenesSolicitados->keys())->get()->keyBy('id');
 
-        // Usar map para construir el array de orden_examen
-        $orden_examen = $examenesSolicitados->map(function ($cantidad, $examenId) use ($examenesData) {
-            if (!$examenesData->has($examenId)) {
-                throw new \Exception("El examen con ID {$examenId} no se pudo encontrar.");
-            }
-            return [
-                'examen_id' => $examenId,
-                'cantidad' => $cantidad
-            ];
-        })->values()->toArray();
         $contactoEmergencia = null;
         if ($request->input('acompaniante_id')) {
             $acompaniante = Persona::findOrFail($request->input('acompaniante_id'));
@@ -147,33 +137,41 @@ class OrdenController extends Controller
             $acompaniante = null;
         }
 
-        $ordenCreada =  DB::transaction(function () use ($request, $paciente,$contactoEmergencia, $examenesSolicitados, $examenesData,$orden_examen, $sede) {
+        $ordenCreada =  DB::transaction(function () use ($request, $paciente,$contactoEmergencia, $examenesSolicitados, $examenesData, $sede) {
 
             $total = $examenesData->sum(function ($examen) use ($examenesSolicitados) {
                 return $examen->valor * $examenesSolicitados[$examen->id];
             });
 
-            $abono = $request->input('pago') === "on" ? $total : $request->input('abono', 0);
+            $pago = CalcularPagoOrden::calcular($total, $request->input('descuento') ?? 0);
+            $pago = CalcularPagoOrden::calcular($total, $pago['descuento'],
+                $request->input('pago') === 'on' ? $pago['total_pagar'] : ($request->input('abono') ?? 0));
 
             $orden = Orden::create([
                 'sede_id' => $sede->id, // Asumiendo que el usuario autenticado tiene una sede asociada
                 'numero' => $request->input('numero_orden'),
+                'user_id' => $request->user()->id,
                 'paciente_id' => $paciente->id, // Usar el ID del paciente cargado
 
                 'observaciones' => $request->input('observaciones'),
-                'abono' => $abono,
+                'abono' => $pago['abono'],
+                'descuento' => $pago['descuento'],
                 'total' => $total,
             ]);
-            $orden->examenes()->attach($orden_examen);
+            $orden->examenes()->attach($examenesSolicitados->map(fn ($cantidad) => ['cantidad' => $cantidad])->all());
             $procedimientosParaInsertar = [];
             foreach ($examenesSolicitados as $examenId => $cantidad) {
                 for ($i = 0; $i < $cantidad; $i++) {
                     $procedimientosParaInsertar[] = [
                         'orden_id' => $orden->id, // ID de la orden recién creada
-                        'empleado_id' => Auth::user()->id, // ID del empleado/doctor autenticado
+                        'empleado_id' => $request->user()->empleado?->id, // ID del empleado/doctor autenticado
                         'examen_id' => $examenId,
                         'fecha' => now(),
                         'sede_id' => $sede->id,
+                        'diagnostico_principal' => 'Z017',
+                        'codigo_finalidad' => '15',
+                        'codigo_modalidad' => '01',
+                        'codigo_via_ingreso' => '01',
                         'contacto_emergencia_id' => $contactoEmergencia? $contactoEmergencia->id : null, // ID del contacto de emergencia si existe
                         'estado' => $request->boolean('pendiente_muestra') ? Estado::PENDIENTE->value : Estado::PROCESO->value, // Asumo que Estado::PROCESO es una constante o Enum
                         'created_at' => now(),
@@ -265,7 +263,8 @@ class OrdenController extends Controller
                 'estado_orden' => ['required', Rule::in(['pendiente', 'completada'])],
             ] : []),
             'observaciones' => ['nullable', 'string', 'max:1000'],
-            'abono' => ['nullable', 'numeric', 'min:0'],
+            'abono' => ['nullable', 'numeric', 'min:0', 'decimal:0,2', 'max:99999999.99'],
+            'descuento' => ['nullable', 'numeric', 'min:0', 'decimal:0,2', 'max:99999999.99'],
             'examenes' => $examenesActuales === [] ? ['nullable', 'array'] : ['required', 'array'],
             'examenes.*' => ['required', 'integer', 'min:0', 'max:255'],
             'examenes_nuevos' => ['nullable', 'array'],
@@ -421,23 +420,20 @@ class OrdenController extends Controller
                 fn ($cantidad, $examenId) => (float) $examenes->get($examenId)?->valor * $cantidad
             );
             $total = $totalExamenes + $totalRemisiones;
-            $abono = (float) ($validated['abono'] ?? 0);
+            $descuento = array_key_exists('descuento', $validated) ? ($validated['descuento'] ?? 0) : $orden->descuento;
+            $pago = CalcularPagoOrden::calcular($total, $descuento, $validated['abono'] ?? 0);
 
             if ($cantidades->sum() === 0 && $cantidadRemisiones === 0) {
                 throw ValidationException::withMessages([
                     'examenes' => 'La orden debe conservar al menos un examen o una remisión.',
                 ]);
             }
-            if ($abono > $total) {
-                throw ValidationException::withMessages([
-                    'abono' => 'El abono no puede ser mayor que el nuevo total de la orden.',
-                ]);
-            }
 
             $orden->update([
                 ...(isset($validated['numero']) ? ['numero' => $validated['numero']] : []),
                 'observaciones' => $validated['observaciones'] ?? null,
-                'abono' => $abono,
+                'abono' => $pago['abono'],
+                'descuento' => $pago['descuento'],
                 'total' => $total,
                 ...(isset($validated['estado_orden'])
                     ? ['terminada' => $validated['estado_orden'] === 'completada' ? now() : null]

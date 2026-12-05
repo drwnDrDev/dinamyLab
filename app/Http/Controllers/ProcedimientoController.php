@@ -93,12 +93,13 @@ class ProcedimientoController extends Controller
         ControlSede::autorizarProcedimiento(request(), $procedimiento);
 
         if (request()->user()->hasRole('agente')) {
-            if (! $procedimiento->tieneResultadosPublicados()) {
+            if ($procedimiento->tieneResultadosPublicados()) {
+                return redirect()->route('resultados.show', $procedimiento);
+            }
+            if (! in_array($procedimiento->estado, [Estado::TERMINADO->value, Estado::ENTREGADO->value], true)) {
                 return redirect()->route('dashboard')
                     ->with('warning', 'No tienes permisos para crear o completar resultados de este procedimiento.');
             }
-
-            return redirect()->route('resultados.show', $procedimiento);
         }
 
         $procedimiento->load([
@@ -167,6 +168,7 @@ class ProcedimientoController extends Controller
         $startDate = Carbon::parse($validated['fecha_inicio'] ?? now()->startOfMonth())->startOfDay();
         $endDate = Carbon::parse($validated['fecha_fin'] ?? now()->endOfMonth())->endOfDay();
         $procedimientos = Procedimiento::with(['examen'])
+            ->pendientesDeRips()
             ->where('fecha', '>=', $startDate)
             ->where('fecha', '<=', $endDate)
             ->when($sede, fn ($query) => $query->where('sede_id', $sede->id))
@@ -217,6 +219,8 @@ class ProcedimientoController extends Controller
             }
 
             $anterior = $procedimiento->estado;
+            \App\Services\ResponsableProcedimiento::asignar($procedimiento, $siguiente->value);
+            $procedimiento->registrarFinalizacionManual($siguiente->value);
             $procedimiento->update(['estado' => $siguiente->value]);
             $procedimiento->observaciones()->create([
                 'observacion' => 'Cambio desde la orden: '.$anterior.' → '.$siguiente->value.'.',
@@ -259,6 +263,8 @@ class ProcedimientoController extends Controller
             abort_if(! $request->user()->hasRole('admin')
                 && ($validated['estado'] === \App\Estado::ANULADO->value || $procedimiento->estado === \App\Estado::ANULADO->value),
                 403, 'La anulación de un examen debe ser revisada por administración.');
+            \App\Services\ResponsableProcedimiento::asignar($procedimiento, $validated['estado']);
+            $procedimiento->registrarFinalizacionManual($validated['estado']);
             $procedimiento->estado = $validated['estado'];
             $procedimiento->save();
             $procedimiento->observaciones()->create([
@@ -299,7 +305,7 @@ public function json_rips(Request $request)
     $fechaInicio = Carbon::parse($validated['fecha_inicio'] ?? now()->startOfMonth())->startOfDay();
     $fechaFin = Carbon::parse($validated['fecha_fin'] ?? now()->endOfMonth())->endOfDay();
     [$procedimientos, $json, $envio] = DB::transaction(function () use ($request, $validated, $sede, $fechaInicio, $fechaFin) {
-        $procedimientosProcesados = Procedimiento::query()
+        $procedimientosParaEnvio = Procedimiento::query()
             ->with([
                 'orden.paciente.tipo_documento',
                 'sede.empresa',
@@ -311,18 +317,9 @@ public function json_rips(Request $request)
             ])
             ->whereBetween('fecha', [$fechaInicio, $fechaFin])
             ->where('sede_id', $sede->id)
-            ->whereIn('estado', [
-                \App\Estado::TERMINADO->value,
-                \App\Estado::ENTREGADO->value,
-                \App\Estado::ANULADO->value,
-            ])
-            ->whereNull('rips_procesado_at')
+            ->pendientesDeRips()
             ->lockForUpdate()
             ->get();
-        $procedimientosParaEnvio = $procedimientosProcesados->whereIn('estado', [
-            \App\Estado::TERMINADO->value,
-            \App\Estado::ENTREGADO->value,
-        ])->values();
 
         if ($procedimientosParaEnvio->isEmpty()) {
             throw \Illuminate\Validation\ValidationException::withMessages([
@@ -337,14 +334,7 @@ public function json_rips(Request $request)
             ]);
         }
 
-        foreach ($procedimientosParaEnvio as $procedimientoParaEnvio) {
-            $empleado = $procedimientoParaEnvio->empleado;
-            if (! $empleado || blank($empleado->numero_documento) || blank($empleado->tipo_documento?->cod_rips)) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    'empleado_id' => 'Cada procedimiento enviado a RIPS debe tener un profesional con tipo y número de documento.',
-                ]);
-            }
-        }
+        app(\App\Services\PrepararResponsablesRips::class)->preparar($procedimientosParaEnvio, $sede);
 
         $envio = app(\App\Services\RegistrarEnvioRips::class)->registrar([
             'sede_id' => $sede->id,
@@ -353,10 +343,8 @@ public function json_rips(Request $request)
             'fecha_fin' => $fechaFin->toDateString(),
         ], $validated['numero_factura'] ?? null);
 
-        Procedimiento::query()->whereKey($procedimientosProcesados->modelKeys())
-            ->update(['rips_procesado_at' => now()]);
         Procedimiento::query()->whereKey($procedimientosParaEnvio->modelKeys())
-            ->update(['rips_envio_id' => $envio->id]);
+            ->update(['rips_procesado_at' => now(), 'rips_envio_id' => $envio->id]);
 
         $procedimientos = $procedimientosParaEnvio
             ->groupBy('orden.paciente_id')
@@ -413,61 +401,8 @@ public function json_rips(Request $request)
             'usuarios' => $procedimientos,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
-        $procedimientosParaEnvio->groupBy('orden_id')->each(function ($procedimientosOrden) {
-            $orden = $procedimientosOrden->first()->orden;
-            if ($orden->orden_origen_id !== null || str_starts_with((string) $orden->numero, 'CO-')) {
-                return;
-            }
-
-            $orden = $orden->newQuery()->whereKey($orden->id)->lockForUpdate()->firstOrFail();
-            if ($orden->ordenCopia()->exists()) {
-                return;
-            }
-
-            $estadosNoPendientes = [
-                \App\Estado::TERMINADO->value,
-                \App\Estado::ENTREGADO->value,
-                \App\Estado::ANULADO->value,
-            ];
-            $pendientes = $orden->procedimientos()
-                ->whereNotIn('estado', $estadosNoPendientes)
-                ->whereNull('rips_procesado_at')
-                ->with('examen')
-                ->get();
-            if ($pendientes->isEmpty()) {
-                return;
-            }
-
-            $copia = $orden->replicate(['terminada', 'numero', 'orden_origen_id']);
-            $numeroOriginal = (string) $orden->numero;
-            $numeroCopia = 'CO-'.substr($numeroOriginal, 0, 252);
-            $sufijo = 1;
-            while (Orden::query()->where('sede_id', $orden->sede_id)->where('numero', $numeroCopia)->exists()) {
-                $sufijoNumero = '-'.$sufijo++;
-                $numeroCopia = 'CO-'.substr($numeroOriginal, 0, 252 - strlen($sufijoNumero)).$sufijoNumero;
-            }
-            $copia->forceFill([
-                'numero' => $numeroCopia,
-                'orden_origen_id' => $orden->id,
-                'terminada' => null,
-                'abono' => 0,
-                'total' => $pendientes->sum(fn ($procedimiento) => (float) $procedimiento->examen->valor),
-            ])->save();
-
-            $pendientes->groupBy('examen_id')->each(function ($procedimientos, $examenId) use ($copia) {
-                $copia->examenes()->attach($examenId, ['cantidad' => $procedimientos->count()]);
-            });
-
-            $pendientes->each(function (Procedimiento $procedimiento) use ($copia) {
-                $copiaProcedimiento = $procedimiento->replicate([
-                    'rips_procesado_at',
-                    'rips_envio_id',
-                    'resultados_pdf_descargado_at',
-                    'prioridad_muestra',
-                ]);
-                $copiaProcedimiento->orden_id = $copia->id;
-                $copiaProcedimiento->save();
-            });
+        $procedimientosParaEnvio->groupBy('orden_id')->each(function ($procedimientosOrden) use ($sede) {
+            app(\App\Services\TrasladarPendientesRips::class)->trasladar($procedimientosOrden->first()->orden, $sede->id);
         });
 
         return [$procedimientos, $json, $envio];

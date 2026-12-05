@@ -44,7 +44,7 @@ export default function Ticket({ ordenId }) {
                     if (orden) {
                         setOrden(orden);
                         setProcedimientos(orden.procedimientos || []);
-                        setTotalOrden(orden.total || 0);
+                        setTotalOrden(orden.total_pagar ?? (Number(orden.total || 0) - Number(orden.descuento || 0)));
                         setLoading(false);
 
                     }

@@ -158,6 +158,10 @@
 
         <section class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <label class="text-sm text-titles">
+                Descuento en pesos
+                <input type="number" form="editar-orden" name="descuento" min="0" step="0.01" value="{{ old('descuento', $orden->descuento) }}" class="mt-1 w-full rounded-md border border-borders px-3 py-2">
+            </label>
+            <label class="text-sm text-titles">
                 Abono
                 <input type="number" form="editar-orden" name="abono" min="0" step="0.01" value="{{ old('abono', $orden->abono) }}" class="mt-1 w-full rounded-md border border-borders px-3 py-2">
             </label>

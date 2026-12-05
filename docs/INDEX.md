@@ -1,6 +1,6 @@
 # Índice de documentación
 
-**Actualizado:** 2026-12-03. Documentos que coinciden con el código revisado en esta rama.
+**Actualizado:** 2026-12-04. Documentos que coinciden con el código revisado en esta rama.
 
 ## Documentos vigentes
 
@@ -17,7 +17,7 @@
 | [DESPLIEGUE_INSTANCIAS.md](./DESPLIEGUE_INSTANCIAS.md) | Runbook de cPanel: una instancia por cliente, migraciones, operación. |
 | [BACKUPS_BD.md](./BACKUPS_BD.md) | Backups diarios de MySQL, retención, activación en Docker/cPanel y restauración. |
 | [RESTAURACION_BD.md](./RESTAURACION_BD.md) | Prueba de borrado y restauración en un contenedor temporal, verificación de datos y solución de archivos de 0 bytes. |
-| [IMPORTACION_LEGADO.md](./IMPORTACION_LEGADO.md) | Normalización de operaciones antiguas, pendientes privados y reemplazo con respaldo y protección de catálogos. |
+| [IMPORTACION_LEGADO.md](./IMPORTACION_LEGADO.md) | Plan pendiente de incorporación incremental que prioriza producción, conciliación de personas y recuperación del histórico; incluye el antecedente de reemplazo. |
 | [CLAUDE.md](./CLAUDE.md) | Instrucciones internas para Claude Code; no es documentación de usuario. |
 
 ## Diseño y planes

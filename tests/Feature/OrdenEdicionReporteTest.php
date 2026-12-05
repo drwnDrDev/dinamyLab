@@ -257,7 +257,7 @@ it('reserva al administrador la anulacion manual de un procedimiento', function 
         ->and($orden->fresh()->terminada)->not->toBeNull();
 });
 
-it('crea una copia CO con los procedimientos pendientes y bloquea los exportados a RIPS', function () {
+it('traslada los procedimientos pendientes a B y bloquea solo los exportados a RIPS', function () {
     $this->actingAs($this->user);
     $examen = Examen::factory()->create();
     $orden = crearOrdenParaEdicion($this, $examen, Estado::TERMINADO->value);
@@ -308,7 +308,7 @@ it('crea una copia CO con los procedimientos pendientes y bloquea los exportados
         ->and(collect($servicios)->pluck('codProcedimiento')->all())->not->toContain($anulado->examen->cup)
         ->and($terminado->fresh()->rips_procesado_at)->not->toBeNull()
         ->and($entregado->fresh()->rips_procesado_at)->not->toBeNull()
-        ->and($anulado->fresh()->rips_procesado_at)->not->toBeNull();
+        ->and($anulado->fresh()->rips_procesado_at)->toBeNull();
 
     $envioId = $terminado->fresh()->rips_envio_id;
     expect($envioId)->not->toBeNull()
@@ -318,11 +318,13 @@ it('crea una copia CO con los procedimientos pendientes y bloquea los exportados
         ->and($pendiente->fresh()->rips_envio_id)->toBeNull();
 
     $copia = Orden::where('orden_origen_id', $orden->id)->firstOrFail();
-    expect($copia->numero)->toBe('CO-'.$orden->numero)
+    expect($copia->numero)->toBe('B-'.$orden->numero)
         ->and($copia->procedimientos)->toHaveCount(1)
         ->and($copia->procedimientos->first()->estado)->toBe(Estado::PROCESO->value)
         ->and($copia->procedimientos->first()->rips_envio_id)->toBeNull()
-        ->and($copia->procedimientos->first()->examen_id)->toBe($pendiente->examen_id);
+        ->and($copia->procedimientos->first()->examen_id)->toBe($pendiente->examen_id)
+        ->and($copia->procedimientos->first()->id)->toBe($pendiente->id)
+        ->and($orden->procedimientos()->whereKey($pendiente->id)->exists())->toBeFalse();
 
     $this->patch(route('procedimientos.observaciones', $terminado), [
         'estado' => Estado::ANULADO->value,
@@ -332,10 +334,7 @@ it('crea una copia CO con los procedimientos pendientes y bloquea los exportados
     $admin = User::factory()->create();
     $admin->assignRole('admin');
     $this->actingAs($admin)->delete(route('procedimientos.destroy', $entregado))->assertStatus(409);
-    $this->patch(route('procedimientos.observaciones', $anulado), [
-        'estado' => Estado::PROCESO->value,
-        'observacion' => 'Reactivar después de exportación',
-    ])->assertStatus(409);
+    expect($anulado->fresh()->bloqueadoPorRips())->toBeFalse();
     $this->delete(route('ordenes.destroy', $orden))->assertStatus(409);
     expect($orden->fresh())->not->toBeNull();
 });

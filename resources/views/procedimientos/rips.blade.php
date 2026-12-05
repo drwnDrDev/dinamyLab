@@ -46,6 +46,25 @@
 
  <form action="{{route('descargar.rips')}}" class="p-8 flex flex-wrap gap-6 justify-center bg-slate-200 bg-opacity-80" method="POST">
     @csrf
+    @if($errors->any())
+        <div role="alert" aria-labelledby="rips-errores-titulo" class="w-full rounded-md border border-red-300 bg-red-50 p-4 text-sm text-red-800">
+            <p id="rips-errores-titulo" class="font-semibold">No se pudo generar el RIPS</p>
+            <ul class="mt-2 list-disc space-y-2 pl-5">
+                @foreach($errors->messages() as $campoError => $mensajesError)
+                    @foreach($mensajesError as $mensajeError)
+                        <li>
+                            {{ $mensajeError }}
+                            @can('ver_procedimiento')
+                                @if(preg_match('/^procedimientos\.(\d+)\.empleado_id$/', $campoError, $coincidenciaError))
+                                    <a href="{{ route('procedimientos.show', $coincidenciaError[1]) }}" class="font-semibold underline">Revisar procedimiento</a>
+                                @endif
+                            @endcan
+                        </li>
+                    @endforeach
+                @endforeach
+            </ul>
+        </div>
+    @endif
     <div class="form-group w-full">
         <x-input-label for="sede_id" :value="'Sedes'" />
         <select name="sede_id" id="sede_id" class="block mt-1 w-full border-gray-300 focus:border-violet-500 focus:ring-violet-500 rounded-md shadow-sm">

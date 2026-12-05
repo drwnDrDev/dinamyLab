@@ -49,6 +49,7 @@ const CrearOrdenComponent = ({ paciente, dataDefoult = ordenDataDefault }) => {
         finalidad: '',
         modalidad: '',
         abono: 0,
+        descuento: 0,
         total: 0,
         fecha_orden: new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5),
     };
@@ -209,6 +210,7 @@ const CrearOrdenComponent = ({ paciente, dataDefoult = ordenDataDefault }) => {
                 ['finalidad', 'Finalidad de consulta', 3],
                 ['via_ingreso', 'Vía de ingreso', 3],
                 ['abono', 'Abono', 2],
+                ['descuento', 'Descuento', 2],
                 ['total', 'Total', 2],
             ];
             const primerCampoInvalido = campos.find(([campo]) => !validateField(campo, formOrden[campo], formOrden));
@@ -250,7 +252,7 @@ const CrearOrdenComponent = ({ paciente, dataDefoult = ordenDataDefault }) => {
                     : invalidFields.some(campo =>
                         campo.startsWith('examenes')
                         || campo.startsWith('remisiones')
-                        || ['abono', 'total'].includes(campo)
+                        || ['abono', 'descuento', 'total'].includes(campo)
                     )
                         ? 2
                         : invalidFields.some(campo => ['modalidad', 'cod_servicio', 'cie_principal', 'cie_relacionado', 'finalidad', 'via_ingreso', 'numero_orden'].includes(campo))
@@ -385,6 +387,8 @@ const CrearOrdenComponent = ({ paciente, dataDefoult = ordenDataDefault }) => {
                                 }
                                 persona={persona}
                                 onChangeValores={handleValoresUpdate}
+                                abono={formOrden.abono}
+                                descuento={formOrden.descuento}
                                 onGuardandoRemisionChange={setGuardandoRemision}
                             />
                         )}
@@ -442,6 +446,9 @@ const CrearOrdenComponent = ({ paciente, dataDefoult = ordenDataDefault }) => {
                                     <p className="text-2xl font-bold text-titles">
                                         {formatCOP(formOrden.total)}
                                     </p>
+                                    {formOrden.descuento > 0 && (
+                                        <p className="text-sm text-titles mt-2">Descuento aplicado: {formatCOP(formOrden.descuento)}</p>
+                                    )}
                                     {formOrden.abono > 0 && (
                                         <p className="text-sm text-gray-500 mt-1">
                                             Abono: {formatCOP(formOrden.abono)}

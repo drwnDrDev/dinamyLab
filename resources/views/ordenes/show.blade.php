@@ -3,7 +3,8 @@
         $paciente = $orden->paciente;
         $finales = [\App\Estado::TERMINADO->value, \App\Estado::ENTREGADO->value, \App\Estado::ANULADO->value];
         $procedimientosVisibles = $orden->procedimientos
-            ->reject(fn ($procedimiento) => auth()->user()->hasRole('agente') && ! $procedimiento->tieneResultadosPublicados())
+            ->reject(fn ($procedimiento) => auth()->user()->hasRole('agente') && ! $procedimiento->tieneResultadosPublicados()
+                && ! in_array($procedimiento->estado, [\App\Estado::TERMINADO->value, \App\Estado::ENTREGADO->value], true))
             ->values();
         $examenesListos = $procedimientosVisibles->filter(fn ($procedimiento) => in_array($procedimiento->estado, $finales, true))->count();
         $avanceExamenes = $procedimientosVisibles->count() > 0 ? round($examenesListos / $procedimientosVisibles->count() * 100) : 0;
@@ -11,7 +12,7 @@
             && ! auth()->user()->hasRole('admin')
             && auth()->user()->can('registrar_resultado');
         $remisionesFinalizadas = $orden->remisiones->filter(fn ($remision) => in_array($remision->estado, [\App\Estado::TERMINADO, \App\Estado::ENTREGADO, \App\Estado::ANULADO], true))->count();
-        $totalOrden = $orden->total - $orden->descuento;
+        $totalOrden = $orden->total_pagar;
         $saldo = $totalOrden - $orden->abono;
     @endphp
 
@@ -128,6 +129,7 @@
                 @endif
             </div>
             <x-input-error :messages="$errors->get('estado_actual')" class="px-4 py-2" />
+            <x-input-error :messages="$errors->get('empleado_id')" class="px-4 py-2" />
             <x-index.table class="min-w-[680px]">
                 <x-slot name="head">
                     <th scope="col" class="w-10 !pr-0"><span class="sr-only">Número</span></th>
@@ -362,7 +364,7 @@
         $direccionTicket = collect([$sedeTicket->direccion?->direccion, $sedeTicket->direccion?->municipio?->municipio])->filter()->implode(' · ');
         $telefonosTicket = $sedeTicket->telefonos->pluck('numero')->unique()->take(2)->implode(' · ');
         $telefonosPaciente = $orden->paciente->telefonos->pluck('numero')->unique()->implode(' · ');
-        $totalTicket = $orden->total - $orden->descuento;
+        $totalTicket = $orden->total_pagar;
         $saldoTicket = $totalTicket - $orden->abono;
     @endphp
     <style>
