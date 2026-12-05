@@ -237,7 +237,7 @@ class TrasladoPendientesRipsTest extends TestCase
 
     public function test_un_error_despues_del_traslado_revierte_el_envio_y_el_movimiento(): void
     {
-        $terminado = $this->procedimiento(Estado::TERMINADO);
+        $terminado = $this->procedimiento(Estado::TERMINADO, ['empleado_id' => null]);
         $pendiente = $this->procedimiento(Estado::PROCESO);
         $this->mock(TrasladarPendientesRips::class, function ($mock) {
             $mock->shouldReceive('trasladar')->once()->andReturnUsing(function ($orden, $sedeId) {
@@ -250,6 +250,8 @@ class TrasladoPendientesRipsTest extends TestCase
         $this->assertDatabaseCount('rips_envios', 0);
         $this->assertSame($this->orden->id, $pendiente->fresh()->orden_id);
         $this->assertNull($terminado->fresh()->rips_procesado_at);
+        $this->assertNull($terminado->fresh()->empleado_id);
+        $this->assertDatabaseMissing('eventos_actividad', ['evento' => 'rips.responsable_asignado']);
         $this->assertDatabaseHas('rips_consecutivos', ['ultimo' => 0]);
     }
 
@@ -265,14 +267,14 @@ class TrasladoPendientesRipsTest extends TestCase
         $this->assertNull($p->fresh()->resultados_pdf_descargado_at);
     }
 
-    public function test_administracion_puede_indicar_al_prestador_responsable_de_su_sede(): void
+    public function test_administracion_finaliza_con_el_prestador_global_sin_elegir(): void
     {
         $p = $this->procedimiento(Estado::PROCESO, ['empleado_id' => null]);
         $admin = User::factory()->create();
         $admin->assignRole('admin');
-        $this->actingAs($admin)->get(route('procedimientos.show', $p))->assertOk()->assertSee('name="empleado_id"', false);
+        $this->actingAs($admin)->get(route('procedimientos.show', $p))->assertOk()->assertDontSee('name="empleado_id"', false);
         $this->patchJson(route('procedimientos.observaciones', $p), [
-            'estado' => Estado::TERMINADO->value, 'observacion' => 'Finalización administrativa con responsable verificado.', 'empleado_id' => $this->empleado->id,
+            'estado' => Estado::TERMINADO->value, 'observacion' => 'Finalización administrativa automática.',
         ])->assertOk();
         $this->assertSame($this->empleado->id, $p->fresh()->empleado_id);
         $this->postJson(route('descargar.rips'), $this->datosEnvio())->assertOk();
@@ -299,7 +301,7 @@ class TrasladoPendientesRipsTest extends TestCase
             ->assertJsonPath('usuarios.0.servicios.procedimientos.0.numDocumentoIdentificacion', $otro->numero_documento);
     }
 
-    public function test_administracion_no_puede_asignar_un_profesional_de_otra_sede(): void
+    public function test_no_se_puede_sustituir_el_predeterminado_con_un_campo_enviado_manualmente(): void
     {
         $p = $this->procedimiento(Estado::PROCESO, ['empleado_id' => null]);
         $otroUsuario = User::factory()->create();
@@ -309,7 +311,181 @@ class TrasladoPendientesRipsTest extends TestCase
         $admin = User::factory()->create();
         $admin->assignRole('admin');
         $this->actingAs($admin)->patchJson(route('procedimientos.observaciones', $p), [
-            'estado' => Estado::TERMINADO->value, 'observacion' => 'Cambio con responsable ajeno.', 'empleado_id' => $ajeno->id,
+            'estado' => Estado::TERMINADO->value, 'observacion' => 'Ignorar responsable enviado por el cliente.', 'empleado_id' => $ajeno->id,
+        ])->assertOk();
+        $this->assertSame($this->empleado->id, $p->fresh()->empleado_id);
+    }
+
+    public function test_el_formulario_muestra_el_motivo_real_si_faltan_datos_del_responsable(): void
+    {
+        $this->empleado->update(['numero_documento' => '']);
+        $p = $this->procedimiento(Estado::TERMINADO);
+        $this->from(route('reportes'))->post(route('descargar.rips'), $this->datosEnvio())
+            ->assertRedirect(route('reportes'))->assertSessionHasErrors('empleado_id');
+        $this->get(route('reportes'))->assertOk()
+            ->assertSee('No se pudo generar el RIPS')
+            ->assertSee('1 procedimiento(s) sin un profesional con tipo y número de documento')
+            ->assertSee('Orden LAB-001, procedimiento #'.$p->id)
+            ->assertSee('href="'.route('procedimientos.show', $p).'"', false);
+        $this->assertNull($p->fresh()->rips_envio_id);
+        $this->assertDatabaseCount('rips_envios', 0);
+    }
+
+    public function test_el_responsable_automatico_solo_completa_los_exportables_sin_asignacion(): void
+    {
+        $otro = Empleado::factory()->create(['empresa_id' => $this->sede->empresa_id]);
+        $asignado = $this->procedimiento(Estado::TERMINADO, ['empleado_id' => $otro->id]);
+        $sinAsignar = $this->procedimiento(Estado::TERMINADO, ['empleado_id' => null]);
+        $pendiente = $this->procedimiento(Estado::PROCESO, ['empleado_id' => null]);
+        $anulado = $this->procedimiento(Estado::ANULADO, ['empleado_id' => null]);
+        $fueraDePeriodo = $this->procedimiento(Estado::TERMINADO, ['empleado_id' => null, 'fecha' => now()->subMonths(2)]);
+        $otraSede = $this->procedimiento(Estado::TERMINADO, ['empleado_id' => null, 'sede_id' => Sede::factory()->create()->id]);
+        $this->postJson(route('descargar.rips'), $this->datosEnvio())
+            ->assertOk()->assertJsonCount(2, 'usuarios.0.servicios.procedimientos');
+        $this->assertSame($this->empleado->id, $sinAsignar->fresh()->empleado_id);
+        $this->assertSame($otro->id, $asignado->fresh()->empleado_id);
+        foreach ([$pendiente, $anulado, $fueraDePeriodo, $otraSede] as $p) {
+            $this->assertNull($p->fresh()->empleado_id);
+            $this->assertNull($p->fresh()->rips_envio_id);
+        }
+        $this->assertDatabaseHas('eventos_actividad', ['evento' => 'rips.responsable_asignado']);
+    }
+
+    public function test_admin_exporta_sin_elegir_responsable(): void
+    {
+        $p = $this->procedimiento(Estado::TERMINADO, ['empleado_id' => null]);
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin)->get(route('reportes'))->assertOk()->assertDontSee('name="empleado_id"', false);
+        $this->postJson(route('descargar.rips'), $this->datosEnvio())->assertOk();
+        $this->assertSame($this->empleado->id, $p->fresh()->empleado_id);
+    }
+
+    public function test_exportar_usa_el_primer_prestador_global_aunque_no_pertenezca_a_la_sede(): void
+    {
+        $p = $this->procedimiento(Estado::TERMINADO, ['empleado_id' => null]);
+        $this->empleado->sedes()->detach($this->sede->id);
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin)->postJson(route('descargar.rips'), $this->datosEnvio())
+            ->assertOk();
+        $this->assertSame($this->empleado->id, $p->fresh()->empleado_id);
+        $this->assertDatabaseCount('rips_envios', 1);
+    }
+
+    public function test_agente_exporta_con_la_asignacion_automatica_del_sistema(): void
+    {
+        $p = $this->procedimiento(Estado::TERMINADO, ['empleado_id' => null]);
+        $agente = User::factory()->create();
+        $agente->assignRole('agente');
+        $empleadoAgente = Empleado::factory()->create(['user_id' => $agente->id, 'empresa_id' => $this->sede->empresa_id]);
+        $empleadoAgente->sedes()->attach($this->sede->id);
+        $this->actingAs($agente)->get(route('reportes'))->assertOk()->assertDontSee('id="empleado_id_rips"', false);
+        $this->postJson(route('descargar.rips'), $this->datosEnvio())->assertOk();
+        $this->assertSame($this->empleado->id, $p->fresh()->empleado_id);
+    }
+
+    public function test_no_sobrescribe_identificaciones_incompletas_y_revierte_asignaciones_si_el_lote_no_es_valido(): void
+    {
+        $otro = Empleado::factory()->create(['empresa_id' => $this->sede->empresa_id, 'numero_documento' => '']);
+        $incompleto = $this->procedimiento(Estado::TERMINADO, ['empleado_id' => $otro->id]);
+        $sinAsignar = $this->procedimiento(Estado::TERMINADO, ['empleado_id' => null]);
+        $this->postJson(route('descargar.rips'), $this->datosEnvio())
+            ->assertUnprocessable()->assertJsonValidationErrors('procedimientos.'.$incompleto->id.'.empleado_id');
+        $this->assertSame($otro->id, $incompleto->fresh()->empleado_id);
+        $this->assertNull($sinAsignar->fresh()->empleado_id);
+        $this->assertDatabaseMissing('eventos_actividad', ['evento' => 'rips.responsable_asignado']);
+        $this->assertDatabaseCount('rips_envios', 0);
+        $this->assertDatabaseHas('rips_consecutivos', ['ultimo' => 0]);
+    }
+
+    public function test_otro_prestador_usa_el_primero_registrado_en_vez_del_usuario_que_avanza(): void
+    {
+        $p = $this->procedimiento(Estado::PROCESO, ['empleado_id' => null]);
+        $otroUsuario = User::factory()->create();
+        $otroUsuario->assignRole('prestador');
+        $otro = Empleado::factory()->create(['user_id' => $otroUsuario->id, 'empresa_id' => $this->sede->empresa_id]);
+        $otro->sedes()->attach($this->sede->id);
+        $this->empleado->sedes()->detach($this->sede->id);
+        $this->actingAs($otroUsuario)->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])
+            ->assertRedirect();
+        $this->assertSame($this->empleado->id, $p->fresh()->empleado_id);
+    }
+
+    public function test_los_errores_de_lotes_grandes_resumen_el_total_sin_saturar_la_sesion(): void
+    {
+        $this->empleado->update(['numero_documento' => '']);
+        foreach (range(1, 25) as $indice) {
+            $this->procedimiento(Estado::TERMINADO);
+        }
+        $respuesta = $this->postJson(route('descargar.rips'), $this->datosEnvio())->assertUnprocessable();
+        $this->assertCount(21, $respuesta->json('errors'));
+        $this->assertStringContainsString('25 procedimiento', $respuesta->json('errors.empleado_id.0'));
+        $this->assertDatabaseCount('rips_envios', 0);
+    }
+
+    public function test_admin_no_tiene_selectores_y_el_responsable_se_guarda_al_terminar_o_entregar(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        foreach ([Estado::TERMINADO, Estado::ENTREGADO] as $estado) {
+            $p = $this->procedimiento(Estado::PROCESO, ['empleado_id' => null]);
+            foreach ([route('procedimientos.show', $p), route('ordenes.show', $this->orden)] as $url) {
+                $this->get($url)->assertOk()->assertDontSee('name="empleado_id"', false);
+            }
+            $this->patchJson(route('procedimientos.observaciones', $p), [
+                'estado' => $estado->value, 'observacion' => 'Finalización con responsable predeterminado.',
+            ])->assertOk();
+            $this->assertSame($this->empleado->id, $p->fresh()->empleado_id);
+        }
+        $this->postJson(route('descargar.rips'), $this->datosEnvio())->assertOk()->assertJsonCount(2, 'usuarios.0.servicios.procedimientos');
+    }
+
+    public function test_avanzar_desde_la_orden_tambien_persiste_el_primer_prestador_para_admin(): void
+    {
+        $p = $this->procedimiento(Estado::PROCESO, ['empleado_id' => null]);
+        $otroUsuario = User::factory()->create();
+        $otroUsuario->assignRole('prestador');
+        $otro = Empleado::factory()->create(['user_id' => $otroUsuario->id, 'empresa_id' => $this->sede->empresa_id]);
+        $otro->sedes()->attach($this->sede->id);
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin)->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->assertSame($this->empleado->id, $p->fresh()->empleado_id);
+        $asignado = $this->procedimiento(Estado::PROCESO, ['empleado_id' => $otro->id]);
+        $this->patch(route('procedimientos.avanzar-estado', $asignado), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->assertSame($otro->id, $asignado->fresh()->empleado_id);
+        $seleccionExplicita = $this->procedimiento(Estado::PROCESO, ['empleado_id' => null]);
+        $this->patch(route('procedimientos.avanzar-estado', $seleccionExplicita), ['estado_actual' => Estado::PROCESO->value, 'empleado_id' => $otro->id])->assertRedirect();
+        $this->assertSame($this->empleado->id, $seleccionExplicita->fresh()->empleado_id);
+    }
+
+    public function test_un_primer_prestador_sin_identificacion_no_es_reemplazado_por_el_segundo(): void
+    {
+        $this->empleado->update(['numero_documento' => '']);
+        $p = $this->procedimiento(Estado::PROCESO, ['empleado_id' => null]);
+        $validoUsuario = User::factory()->create();
+        $validoUsuario->assignRole('prestador');
+        $valido = Empleado::factory()->create(['user_id' => $validoUsuario->id, 'empresa_id' => $this->sede->empresa_id]);
+        $valido->sedes()->attach($this->sede->id);
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin)->patchJson(route('procedimientos.observaciones', $p), [
+            'estado' => Estado::TERMINADO->value, 'observacion' => 'Primer profesional incompleto.',
+        ])->assertUnprocessable()->assertJsonValidationErrors('empleado_id');
+        $this->assertSame(Estado::PROCESO->value, $p->fresh()->estado);
+        $this->assertNull($p->fresh()->empleado_id);
+    }
+
+    public function test_admin_recibe_un_error_claro_si_no_hay_prestador_registrado(): void
+    {
+        $this->usuario->removeRole('prestador');
+        $p = $this->procedimiento(Estado::PROCESO, ['empleado_id' => null]);
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin)->patchJson(route('procedimientos.observaciones', $p), [
+            'estado' => Estado::TERMINADO->value, 'observacion' => 'Sin profesional disponible.',
         ])->assertUnprocessable()->assertJsonValidationErrors('empleado_id');
         $this->assertSame(Estado::PROCESO->value, $p->fresh()->estado);
         $this->assertNull($p->fresh()->empleado_id);

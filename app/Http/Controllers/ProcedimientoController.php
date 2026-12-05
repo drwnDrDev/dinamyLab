@@ -112,9 +112,7 @@ class ProcedimientoController extends Controller
         ]);
         $navegacion = $procedimiento->procedimientosAdyacentesEnOrden();
 
-        $profesionalesRips = \App\Services\ResponsableProcedimiento::opciones($procedimiento->sede_id);
-
-        return view('procedimientos.show', compact('procedimiento', 'navegacion', 'profesionalesRips'));
+        return view('procedimientos.show', compact('procedimiento', 'navegacion'));
     }
 
     /**
@@ -200,7 +198,6 @@ class ProcedimientoController extends Controller
         ControlSede::autorizarProcedimiento($request, $procedimiento);
         $datos = $request->validate([
             'estado_actual' => ['required', \Illuminate\Validation\Rule::enum(Estado::class)],
-            'empleado_id' => ['nullable', 'integer', 'exists:empleados,id'],
         ]);
 
         DB::transaction(function () use ($request, $procedimiento, $datos) {
@@ -222,7 +219,7 @@ class ProcedimientoController extends Controller
             }
 
             $anterior = $procedimiento->estado;
-            \App\Services\ResponsableProcedimiento::asignar($procedimiento, $request, $siguiente->value);
+            \App\Services\ResponsableProcedimiento::asignar($procedimiento, $siguiente->value);
             $procedimiento->registrarFinalizacionManual($siguiente->value);
             $procedimiento->update(['estado' => $siguiente->value]);
             $procedimiento->observaciones()->create([
@@ -246,7 +243,6 @@ class ProcedimientoController extends Controller
         $validated = $request->validate([
             'observacion' => 'required|string|max:255',
             'estado' => ['required', \Illuminate\Validation\Rule::enum(\App\Estado::class)],
-            'empleado_id' => ['nullable', 'integer', 'exists:empleados,id'],
         ]);
         abort_unless(
             $request->user()->can('gestionar_procedimiento')
@@ -267,7 +263,7 @@ class ProcedimientoController extends Controller
             abort_if(! $request->user()->hasRole('admin')
                 && ($validated['estado'] === \App\Estado::ANULADO->value || $procedimiento->estado === \App\Estado::ANULADO->value),
                 403, 'La anulación de un examen debe ser revisada por administración.');
-            \App\Services\ResponsableProcedimiento::asignar($procedimiento, $request, $validated['estado']);
+            \App\Services\ResponsableProcedimiento::asignar($procedimiento, $validated['estado']);
             $procedimiento->registrarFinalizacionManual($validated['estado']);
             $procedimiento->estado = $validated['estado'];
             $procedimiento->save();
@@ -338,14 +334,7 @@ public function json_rips(Request $request)
             ]);
         }
 
-        foreach ($procedimientosParaEnvio as $procedimientoParaEnvio) {
-            $empleado = $procedimientoParaEnvio->empleado;
-            if (! $empleado || blank($empleado->numero_documento) || blank($empleado->tipo_documento?->cod_rips)) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    'empleado_id' => 'Cada procedimiento enviado a RIPS debe tener un profesional con tipo y número de documento.',
-                ]);
-            }
-        }
+        app(\App\Services\PrepararResponsablesRips::class)->preparar($procedimientosParaEnvio, $sede);
 
         $envio = app(\App\Services\RegistrarEnvioRips::class)->registrar([
             'sede_id' => $sede->id,

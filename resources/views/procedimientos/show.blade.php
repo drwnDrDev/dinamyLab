@@ -86,17 +86,7 @@
                             @endforeach
                         </select>
                     </label>
-                    @if(auth()->user()->hasRole('admin') && !$procedimiento->empleado_id)
-                        <label class="min-w-52 flex-1 text-sm font-medium">Profesional responsable si termina o entrega
-                            <select name="empleado_id" class="mt-1 w-full rounded-md border border-borders px-3 py-2">
-                                <option value="">Seleccionar profesional</option>
-                                @foreach($profesionalesRips as $profesionalRips)
-                                    <option value="{{ $profesionalRips->id }}">{{ $profesionalRips->user->name }}</option>
-                                @endforeach
-                            </select>
-                            @error('empleado_id')<span role="alert">{{ $message }}</span>@enderror
-                        </label>
-                    @endif
+                    <x-input-error :messages="$errors->get('empleado_id')" />
                     <label class="min-w-52 flex-[2] text-sm font-medium">
                         Observación del cambio
                         <input name="observacion" value="{{ old('observacion') }}" required maxlength="255" class="mt-1 w-full rounded-md border border-borders px-3 py-2">

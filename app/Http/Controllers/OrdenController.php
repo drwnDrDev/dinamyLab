@@ -202,9 +202,7 @@ class OrdenController extends Controller
             return redirect()->route('ordenes')->with('error', 'Orden médica no encontrada');
         }
         $mediosPago = MetodoPago::orderBy('nivel', 'desc')->get();
-        $profesionalesRips = \App\Services\ResponsableProcedimiento::opciones($orden->sede_id);
-
-        return view('ordenes.show', compact('orden', 'mediosPago', 'profesionalesRips'));
+        return view('ordenes.show', compact('orden', 'mediosPago'));
     }
 
     /**

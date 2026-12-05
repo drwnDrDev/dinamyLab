@@ -170,17 +170,6 @@
                                     @csrf
                                     @method('PATCH')
                                     <input type="hidden" name="estado_actual" value="{{ $procedimiento->estado }}">
-                                    @if(auth()->user()->hasRole('admin') && !$procedimiento->empleado_id && $siguienteEstado === \App\Estado::TERMINADO)
-                                        <label class="block text-xs">Profesional responsable para RIPS
-                                            <select name="empleado_id" required class="my-1 w-full rounded border-borders">
-                                                <option value="">Seleccionar profesional</option>
-                                                @foreach($profesionalesRips as $profesionalRips)
-                                                    <option value="{{ $profesionalRips->id }}">{{ $profesionalRips->user->name }}</option>
-                                                @endforeach
-                                            </select>
-                                        </label>
-                                    @endif
-
                                     <button type="button" data-estado-boton class="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-strong disabled:opacity-50"
                                         title="{{ $puedeAvanzar ? 'Clic para pasar a '.$siguienteEstado->nombre().'. Doble clic para abrir el procedimiento.' : 'Doble clic para abrir el procedimiento.'.($procedimiento->bloqueadoPorRips() ? ' Estado bloqueado por RIPS.' : '') }}"
                                         aria-label="{{ ucfirst($procedimiento->estado) }}. {{ $puedeAvanzar ? 'Avanzar a '.$siguienteEstado->nombre().'. ' : '' }}Doble clic para abrir el procedimiento.">

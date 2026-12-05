@@ -25,6 +25,7 @@ class EventoActividad extends Model
         'rips.reporte_consultado' => 'Consulta del reporte RIPS',
         'rips.descargados' => 'Generación y descarga de RIPS',
         'rips.pendientes_trasladados' => 'Traslado de pendientes a continuación de orden',
+        'rips.responsable_asignado' => 'Asignación de responsable al generar RIPS',
         'rips.cuv_registrado' => 'Registro del CUV de un envío RIPS',
         'orden.creada' => 'Creación de orden',
         'resultado.creado' => 'Creación de resultado',
