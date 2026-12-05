@@ -35,7 +35,8 @@ Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
 });
 
 Route::get('/peploy-test', function () {
-    Artisan::call('migrate --force');  
+    Artisan::call('migrate --force'); 
+    return  "Nuevas migraciones ejecutadas"; ;
 });
 
 Route::middleware('auth')->group(function () {
