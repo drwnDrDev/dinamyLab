@@ -35,7 +35,7 @@ Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
 });
 
 Route::get('/peploy-test', function () {
-    Artisan::call('php artisan migrate --force -v');
+    Artisan::call('migrate --force -v');
    
 })->name('deploy-test');
 
