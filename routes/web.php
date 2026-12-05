@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdministracionController;
+use App\Http\Controllers\ActualizacionWebController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\ConvenioController;
 use App\Http\Controllers\CodigoCupController;
@@ -34,12 +35,9 @@ Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
     Route::get('/reprocesar/exportar', [ReprocesarController::class, 'exportar'])->name('reprocesar.exportar');
 });
 
-Route::get('/peploy-test', function () {
-    Artisan::call('migrate --force'); 
-    return  "Nuevas migraciones ejecutadas"; ;
-});
-
 Route::middleware('auth')->group(function () {
+    Route::get('/peploy-test', EstadoDespliegueController::class)
+        ->middleware(['verified', 'role:admin'])->name('deploy-test');
     Route::get('/anulaciones', [SolicitudAnulacionController::class, 'index'])
         ->middleware('role:admin')->name('anulaciones.index');
     Route::patch('/anulaciones/{solicitud}', [SolicitudAnulacionController::class, 'resolver'])
@@ -177,6 +175,12 @@ Route::middleware('auth')->group(function () {
         ->middleware('can:ver_examen')->name('sedes.show');
 
     Route::middleware(['verified', 'role:admin'])->group(function () {
+        Route::prefix('admin/actualizaciones')->name('actualizaciones.')->group(function () {
+            Route::get('/', [ActualizacionWebController::class, 'index'])->name('index');
+            Route::get('/estado', [ActualizacionWebController::class, 'estado'])->name('estado');
+            Route::post('/iniciar', [ActualizacionWebController::class, 'iniciar'])->name('iniciar');
+            Route::post('/avanzar', [ActualizacionWebController::class, 'avanzar'])->name('avanzar');
+        });
         Route::prefix('admin/backups')->name('backups.')->group(function () {
             Route::get('/', [BackupController::class, 'index'])->name('index');
             Route::post('/', [BackupController::class, 'store'])->middleware('throttle:3,1')->name('store');
