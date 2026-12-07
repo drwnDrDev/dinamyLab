@@ -261,7 +261,7 @@ class OrdenController extends Controller
                         ->ignore($orden->id),
                 ],
                 'estado_orden' => ['required', Rule::in(['pendiente', 'completada'])],
-            ] : []),
+            ] : ['estado_orden' => ['prohibited']]),
             'observaciones' => ['nullable', 'string', 'max:1000'],
             'abono' => ['nullable', 'numeric', 'min:0', 'decimal:0,2', 'max:99999999.99'],
             'descuento' => ['nullable', 'numeric', 'min:0', 'decimal:0,2', 'max:99999999.99'],
@@ -279,7 +279,9 @@ class OrdenController extends Controller
             ],
             'remisiones.*.ips_externa_id' => ['nullable', 'integer', 'exists:ips_externas,id'],
             'remisiones.*.destino' => ['nullable', 'string', 'max:255'],
-            'remisiones.*.estado' => ['sometimes', \Illuminate\Validation\Rule::enum(\App\Estado::class)],
+            'remisiones.*.estado' => $request->user()->hasRole('admin')
+                ? ['sometimes', Rule::enum(Estado::class)]
+                : ['prohibited'],
             'remisiones.*.eliminar' => ['nullable', 'boolean'],
             'nuevas_remisiones' => ['nullable', 'array'],
         ] + PrepararRemision::reglas('nuevas_remisiones'));

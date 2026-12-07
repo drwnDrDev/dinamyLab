@@ -1022,12 +1022,14 @@ it('termina una orden de solo remisiones cuando todas terminan, se entregan o se
 });
 
 it('permite controlar las remisiones desde el detalle y sincroniza el cierre', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
     $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), Estado::TERMINADO->value);
     $remision = $orden->remisiones()->create([
         'cup' => '903895', 'nombre' => 'Creatinina remitida', 'valor' => 20000, 'destino' => 'Laboratorio externo',
     ]);
     $url = route('ordenes.remisiones.estado', [$orden, $remision]);
-    $this->actingAs($this->user)->get(route('ordenes.show', $orden))
+    $this->actingAs($admin)->get(route('ordenes.show', $orden))
         ->assertOk()->assertSee($url, false)->assertSee('0 de 1 finalizadas');
 
     foreach ([Estado::MUESTRA, Estado::PROCESO, Estado::TERMINADO, Estado::ENTREGADO] as $estado) {
@@ -1042,6 +1044,8 @@ it('permite controlar las remisiones desde el detalle y sincroniza el cierre', f
 });
 
 it('bloquea retrocesos de remisiones desde el detalle y la edición de la orden', function (Estado $actual, Estado $anterior) {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
     $examen = Examen::factory()->create(['valor' => 100]);
     $orden = crearOrdenParaEdicion($this, $examen, Estado::TERMINADO->value);
     $remision = $orden->remisiones()->create([
@@ -1050,10 +1054,12 @@ it('bloquea retrocesos de remisiones desde el detalle y la edición de la orden'
     ]);
     $terminada = $orden->fresh()->terminada;
 
-    $this->actingAs($this->user)->patchJson(route('ordenes.remisiones.estado', [$orden, $remision]), [
+    $this->actingAs($admin)->patchJson(route('ordenes.remisiones.estado', [$orden, $remision]), [
         'estado' => $anterior->value,
     ])->assertUnprocessable()->assertJsonValidationErrors('estado');
     $this->putJson(route('ordenes.update', $orden), [
+        'numero' => (string) $orden->numero,
+        'estado_orden' => $terminada ? 'completada' : 'pendiente',
         'examenes' => [$examen->id => 2],
         'remisiones' => [['id' => $remision->id, 'destino' => 'Otro laboratorio', 'estado' => $anterior->value]],
         'abono' => 0,
@@ -1093,7 +1099,7 @@ it('permite guardar una remisión finalizada conservando su estado', function (E
 
     $this->actingAs($this->user)->put(route('ordenes.update', $orden), [
         'examenes' => [$examen->id => 1],
-        'remisiones' => [['id' => $remision->id, 'destino' => 'Otro laboratorio', 'estado' => $estado->value]],
+        'remisiones' => [['id' => $remision->id, 'destino' => 'Otro laboratorio']],
         'abono' => 0,
     ])->assertRedirect(route('ordenes.show', $orden))->assertSessionHasNoErrors();
 
@@ -1103,15 +1109,18 @@ it('permite guardar una remisión finalizada conservando su estado', function (E
 })->with([Estado::TERMINADO, Estado::ENTREGADO]);
 
 it('rechaza cambiar una remision de otra orden o sede y exige permiso', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
     $orden = crearOrdenParaEdicion($this, Examen::factory()->create());
     $otra = crearOrdenParaEdicion($this, Examen::factory()->create());
     $remision = $otra->remisiones()->create([
         'cup' => '903895', 'nombre' => 'Creatinina', 'valor' => 20000, 'destino' => 'Laboratorio externo',
     ]);
-    $this->actingAs($this->user)->patch(route('ordenes.remisiones.estado', [$orden, $remision]), [
+    $this->actingAs($admin)->patch(route('ordenes.remisiones.estado', [$orden, $remision]), [
         'estado' => Estado::TERMINADO->value,
     ])->assertNotFound();
 
+    $this->actingAs($this->user);
     $otra->update(['sede_id' => Sede::factory()->create()->id]);
     $this->patch(route('ordenes.remisiones.estado', [$otra, $remision]), [
         'estado' => Estado::TERMINADO->value,
@@ -1126,9 +1135,11 @@ it('rechaza cambiar una remision de otra orden o sede y exige permiso', function
 });
 
 it('avanza el procedimiento un estado por clic desde la orden y registra el cambio', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
     $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), Estado::PENDIENTE->value);
     $procedimiento = $orden->procedimientos()->sole();
-    $this->actingAs($this->user);
+    $this->actingAs($admin);
 
     foreach ([
         [Estado::PENDIENTE, Estado::MUESTRA],
@@ -1154,10 +1165,12 @@ it('avanza el procedimiento un estado por clic desde la orden y registra el camb
 });
 
 it('rechaza un clic repetido con un estado anterior sin saltarse etapas', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
     $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), Estado::PENDIENTE->value);
     $procedimiento = $orden->procedimientos()->sole();
     $url = route('procedimientos.avanzar-estado', $procedimiento);
-    $this->actingAs($this->user)->patch($url, ['estado_actual' => Estado::PENDIENTE->value])->assertRedirect();
+    $this->actingAs($admin)->patch($url, ['estado_actual' => Estado::PENDIENTE->value])->assertRedirect();
     $this->patchJson($url, ['estado_actual' => Estado::PENDIENTE->value])
         ->assertUnprocessable()->assertJsonValidationErrors('estado_actual');
     expect($procedimiento->fresh()->estado)->toBe(Estado::MUESTRA->value);
@@ -1165,9 +1178,11 @@ it('rechaza un clic repetido con un estado anterior sin saltarse etapas', functi
 });
 
 it('no avanza procedimientos entregados ni anulados', function (Estado $estado) {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
     $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), $estado->value);
     $procedimiento = $orden->procedimientos()->sole();
-    $this->actingAs($this->user)->patchJson(route('procedimientos.avanzar-estado', $procedimiento), [
+    $this->actingAs($admin)->patchJson(route('procedimientos.avanzar-estado', $procedimiento), [
         'estado_actual' => $estado->value,
     ])->assertUnprocessable()->assertJsonValidationErrors('estado_actual');
     expect($procedimiento->fresh()->estado)->toBe($estado->value);
@@ -1175,10 +1190,12 @@ it('no avanza procedimientos entregados ni anulados', function (Estado $estado) 
 })->with([Estado::ENTREGADO, Estado::ANULADO]);
 
 it('conserva el bloqueo RIPS y el acceso al detalle desde el badge', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
     $orden = crearOrdenParaEdicion($this, Examen::factory()->create(), Estado::TERMINADO->value);
     $procedimiento = $orden->procedimientos()->sole();
     $procedimiento->forceFill(['rips_procesado_at' => now()])->save();
-    $this->actingAs($this->user)->get(route('ordenes.show', $orden))->assertOk()
+    $this->actingAs($admin)->get(route('ordenes.show', $orden))->assertOk()
         ->assertSee('data-avanzar="0"', false)
         ->assertSee('data-url="'.route('procedimientos.show', $procedimiento).'"', false)
         ->assertSee('Estado bloqueado por RIPS.');
@@ -1199,4 +1216,86 @@ it('exige permiso y sede autorizada para avanzar el procedimiento', function () 
     $procedimiento->update(['sede_id' => Sede::factory()->create()->id]);
     $this->patchJson($url, ['estado_actual' => Estado::PENDIENTE->value])->assertForbidden();
     expect($procedimiento->fresh()->estado)->toBe(Estado::PENDIENTE->value);
+});
+
+it('reserva los cambios de estado desde la orden al administrador aunque se concedan permisos', function (array $roles) {
+    $this->user->syncRoles($roles);
+    $this->user->givePermissionTo('gestionar_procedimiento');
+    $examen = Examen::factory()->create(['valor' => 100]);
+    $orden = crearOrdenParaEdicion($this, $examen, Estado::TERMINADO->value);
+    $procedimiento = $orden->procedimientos()->sole();
+    $remision = $orden->remisiones()->create([
+        'cup' => '903895', 'nombre' => 'Creatinina remitida', 'valor' => 20000,
+        'destino' => 'Laboratorio externo',
+    ]);
+
+    $this->actingAs($this->user)->get(route('ordenes.show', $orden))->assertOk()
+        ->assertSee($examen->nombre)
+        ->assertSee($remision->nombre)
+        ->assertDontSee('action="'.route('procedimientos.avanzar-estado', $procedimiento).'"', false)
+        ->assertDontSee('action="'.route('ordenes.remisiones.estado', [$orden, $remision]).'"', false)
+        ->assertDontSee('El estado se guarda al cambiarlo.');
+    $this->get(route('ordenes.edit', $orden))->assertOk()
+        ->assertDontSee('name="estado_orden"', false)
+        ->assertDontSee('name="remisiones['.$remision->id.'][estado]"', false);
+
+    $this->patchJson(route('procedimientos.avanzar-estado', $procedimiento), [
+        'estado_actual' => Estado::TERMINADO->value,
+    ])->assertForbidden();
+    $this->patchJson(route('ordenes.remisiones.estado', [$orden, $remision]), [
+        'estado' => Estado::TERMINADO->value,
+    ])->assertForbidden();
+
+    $datos = [
+        'examenes' => [$examen->id => 1],
+        'remisiones' => [['id' => $remision->id, 'destino' => 'Otro laboratorio']],
+        'abono' => 0,
+    ];
+    $alterados = $datos;
+    $alterados['remisiones'][0]['estado'] = Estado::TERMINADO->value;
+    $this->putJson(route('ordenes.update', $orden), $alterados)
+        ->assertUnprocessable()->assertJsonValidationErrors('remisiones.0.estado');
+    $this->putJson(route('ordenes.update', $orden), $datos + ['estado_orden' => 'completada'])
+        ->assertUnprocessable()->assertJsonValidationErrors('estado_orden');
+
+    expect($procedimiento->fresh()->estado)->toBe(Estado::TERMINADO->value)
+        ->and($procedimiento->observaciones()->count())->toBe(0)
+        ->and($remision->fresh()->estado)->toBe(Estado::PENDIENTE)
+        ->and($remision->fresh()->destino)->toBe('Laboratorio externo')
+        ->and($orden->fresh()->terminada)->toBeNull();
+
+    $this->put(route('ordenes.update', $orden), $datos)
+        ->assertRedirect(route('ordenes.show', $orden))->assertSessionHasNoErrors();
+    expect($remision->fresh()->estado)->toBe(Estado::PENDIENTE)
+        ->and($remision->fresh()->destino)->toBe('Otro laboratorio')
+        ->and($orden->fresh()->terminada)->toBeNull();
+})->with([
+    'prestador' => [['prestador']],
+    'agente' => [['agente']],
+    'prestador y agente' => [['prestador', 'agente']],
+]);
+
+it('permite al administrador cambiar el estado de una remisión desde la edición', function () {
+    $examen = Examen::factory()->create();
+    $orden = crearOrdenParaEdicion($this, $examen, Estado::TERMINADO->value);
+    $remision = $orden->remisiones()->create([
+        'cup' => '903895', 'nombre' => 'Creatinina remitida', 'valor' => 20000,
+        'destino' => 'Laboratorio externo',
+    ]);
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+
+    $this->actingAs($admin)->get(route('ordenes.edit', $orden))->assertOk()
+        ->assertSee('name="estado_orden"', false)
+        ->assertSee('name="remisiones['.$remision->id.'][estado]"', false);
+    $this->put(route('ordenes.update', $orden), [
+        'numero' => (string) $orden->numero,
+        'estado_orden' => 'completada',
+        'examenes' => [$examen->id => 1],
+        'remisiones' => [['id' => $remision->id, 'destino' => $remision->destino, 'estado' => Estado::TERMINADO->value]],
+        'abono' => 0,
+    ])->assertRedirect(route('ordenes.show', $orden))->assertSessionHasNoErrors();
+
+    expect($remision->fresh()->estado)->toBe(Estado::TERMINADO)
+        ->and($orden->fresh()->terminada)->not->toBeNull();
 });

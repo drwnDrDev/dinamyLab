@@ -163,7 +163,7 @@
                             <span class="text-[13px] text-muted dark:text-slate-400">{{ $procedimiento->fecha->format('H:i') }}</span>
                         </td>
                         <td>
-                            @can('gestionar_procedimiento')
+                            @if (auth()->user()->hasRole('admin') && auth()->user()->can('gestionar_procedimiento'))
                                 <form method="POST" action="{{ route('procedimientos.avanzar-estado', $procedimiento) }}"
                                     data-procedimiento-estado data-avanzar="{{ $puedeAvanzar ? '1' : '0' }}"
                                     data-url="{{ route('procedimientos.show', $procedimiento) }}">
@@ -178,7 +178,7 @@
                                 </form>
                             @else
                                 <x-status-badge :estado="$procedimiento->estado" />
-                            @endcan
+                            @endif
                         </td>
                         <td class="space-x-2">
                             @if ($resultadoPublicado && auth()->user()->can('ver_resultado'))
@@ -213,7 +213,7 @@
                                 <span class="text-[13px] text-muted dark:text-slate-400">CUP {{ $remision->cup }} · Destino: {{ $remision->destino }}</span>
                             </div>
 
-                            @can('editar_orden')
+                            @if (auth()->user()->hasRole('admin') && auth()->user()->can('editar_orden'))
                                 <form method="POST" action="{{ route('ordenes.remisiones.estado', [$orden, $remision]) }}"
                                     class="contents" data-remision-estado
                                     data-actual="{{ $remision->estado->value }}"
@@ -247,15 +247,15 @@
                             @else
                                 <x-status-badge :estado="$remision->estado" />
                                 <span class="flex-[0_0_96px] text-right text-sm font-semibold"><x-moneda :valor="$remision->valor" /></span>
-                            @endcan
+                            @endif
                         </li>
                     @endforeach
                 </ul>
-                @can('editar_orden')
+                @if (auth()->user()->hasRole('admin') && auth()->user()->can('editar_orden'))
                     <p class="border-t border-borders/70 bg-background/60 px-4 py-2 text-xs text-muted dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                         El estado se guarda al cambiarlo. Se pide confirmación solo si el cambio completa o reabre la orden, o si anula la remisión.
                     </p>
-                @endcan
+                @endif
             </section>
         @endif
 
