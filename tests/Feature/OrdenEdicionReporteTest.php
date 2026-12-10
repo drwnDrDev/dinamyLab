@@ -1218,7 +1218,38 @@ it('exige permiso y sede autorizada para avanzar el procedimiento', function () 
     expect($procedimiento->fresh()->estado)->toBe(Estado::PENDIENTE->value);
 });
 
-it('reserva los cambios de estado desde la orden al administrador aunque se concedan permisos', function (array $roles) {
+it('permite al prestador cambiar el estado de una remisión desde detalle y edición', function () {
+    $examen = Examen::factory()->create();
+    $orden = crearOrdenParaEdicion($this, $examen, Estado::TERMINADO->value);
+    $remision = $orden->remisiones()->create([
+        'cup' => '903895', 'nombre' => 'Creatinina remitida', 'valor' => 20000,
+        'destino' => 'Laboratorio externo',
+    ]);
+    $url = route('ordenes.remisiones.estado', [$orden, $remision]);
+
+    $this->actingAs($this->user)->get(route('ordenes.show', $orden))->assertOk()
+        ->assertSee('action="'.$url.'"', false);
+    $this->get(route('ordenes.edit', $orden))->assertOk()
+        ->assertSee('name="remisiones['.$remision->id.'][estado]"', false);
+
+    $this->patch($url, ['estado' => Estado::TERMINADO->value])
+        ->assertRedirect(route('ordenes.show', $orden))->assertSessionHasNoErrors();
+    expect($remision->fresh()->estado)->toBe(Estado::TERMINADO);
+
+    $this->put(route('ordenes.update', $orden), [
+        'examenes' => [$examen->id => 1],
+        'remisiones' => [[
+            'id' => $remision->id,
+            'destino' => $remision->destino,
+            'estado' => Estado::ENTREGADO->value,
+        ]],
+        'abono' => 0,
+    ])->assertRedirect(route('ordenes.show', $orden))->assertSessionHasNoErrors();
+
+    expect($remision->fresh()->estado)->toBe(Estado::ENTREGADO);
+});
+
+it('reserva los cambios de estado desde la orden a usuarios que no son prestadores', function (array $roles) {
     $this->user->syncRoles($roles);
     $this->user->givePermissionTo('gestionar_procedimiento');
     $examen = Examen::factory()->create(['valor' => 100]);
@@ -1270,9 +1301,7 @@ it('reserva los cambios de estado desde la orden al administrador aunque se conc
         ->and($remision->fresh()->destino)->toBe('Otro laboratorio')
         ->and($orden->fresh()->terminada)->toBeNull();
 })->with([
-    'prestador' => [['prestador']],
     'agente' => [['agente']],
-    'prestador y agente' => [['prestador', 'agente']],
 ]);
 
 it('permite al administrador cambiar el estado de una remisión desde la edición', function () {

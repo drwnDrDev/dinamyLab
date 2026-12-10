@@ -11,6 +11,7 @@
         $puedeProcesarResultados = auth()->user()->hasRole('prestador')
             && ! auth()->user()->hasRole('admin')
             && auth()->user()->can('registrar_resultado');
+        $puedeCambiarEstadoRemisiones = auth()->user()->hasAnyRole(['admin', 'prestador']);
         $remisionesFinalizadas = $orden->remisiones->filter(fn ($remision) => in_array($remision->estado, [\App\Estado::TERMINADO, \App\Estado::ENTREGADO, \App\Estado::ANULADO], true))->count();
         $totalOrden = $orden->total_pagar;
         $saldo = $totalOrden - $orden->abono;
@@ -213,7 +214,7 @@
                                 <span class="text-[13px] text-muted dark:text-slate-400">CUP {{ $remision->cup }} · Destino: {{ $remision->destino }}</span>
                             </div>
 
-                            @if (auth()->user()->hasRole('admin') && auth()->user()->can('editar_orden'))
+                            @if ($puedeCambiarEstadoRemisiones)
                                 <form method="POST" action="{{ route('ordenes.remisiones.estado', [$orden, $remision]) }}"
                                     class="contents" data-remision-estado
                                     data-actual="{{ $remision->estado->value }}"
@@ -251,7 +252,7 @@
                         </li>
                     @endforeach
                 </ul>
-                @if (auth()->user()->hasRole('admin') && auth()->user()->can('editar_orden'))
+                @if ($puedeCambiarEstadoRemisiones)
                     <p class="border-t border-borders/70 bg-background/60 px-4 py-2 text-xs text-muted dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                         El estado se guarda al cambiarlo. Se pide confirmación solo si el cambio completa o reabre la orden, o si anula la remisión.
                     </p>
@@ -295,7 +296,7 @@
         </div>
     </x-index.page>
 
-    @can('editar_orden')
+    @if ($puedeCambiarEstadoRemisiones)
         <script>
             // Remisiones: guarda al cambiar el estado; confirma solo si el cambio completa/reabre la orden o anula.
             (() => {
@@ -355,7 +356,7 @@
                 });
             })();
         </script>
-    @endcan
+    @endif
     {{-- Comprobante para impresora térmica de 80mm: solo se ve al imprimir. Solo negro (sin grises ni color). --}}
     @php
         $sedeTicket = $orden->sede;

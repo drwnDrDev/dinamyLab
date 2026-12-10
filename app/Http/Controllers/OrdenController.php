@@ -211,6 +211,8 @@ class OrdenController extends Controller
     public function actualizarEstadoRemision(Request $request, Orden $orden, int $remision)
     {
         ControlSede::autorizarOrden($request, $orden);
+        abort_unless($this->puedeCambiarEstadoRemisiones($request), 403);
+
         $datos = $request->validate(['estado' => ['required', Rule::enum(Estado::class)]]);
         DB::transaction(function () use ($orden, $remision, $datos) {
             Orden::whereKey($orden->id)->lockForUpdate()->firstOrFail();
@@ -236,6 +238,7 @@ class OrdenController extends Controller
     public function update(Request $request, Orden $orden)
     {
         ControlSede::autorizarOrden($request, $orden);
+        $puedeCambiarEstadoRemisiones = $this->puedeCambiarEstadoRemisiones($request);
 
         $nuevasRemisiones = collect($request->input('nuevas_remisiones', []))
             ->filter(fn ($remision) => collect($remision)->contains(fn ($valor) => filled($valor)))
@@ -279,7 +282,7 @@ class OrdenController extends Controller
             ],
             'remisiones.*.ips_externa_id' => ['nullable', 'integer', 'exists:ips_externas,id'],
             'remisiones.*.destino' => ['nullable', 'string', 'max:255'],
-            'remisiones.*.estado' => $request->user()->hasRole('admin')
+            'remisiones.*.estado' => $puedeCambiarEstadoRemisiones
                 ? ['sometimes', Rule::enum(Estado::class)]
                 : ['prohibited'],
             'remisiones.*.eliminar' => ['nullable', 'boolean'],
@@ -444,6 +447,11 @@ class OrdenController extends Controller
         });
 
         return redirect()->route('ordenes.show', $orden)->with('success', 'Orden actualizada correctamente.');
+    }
+
+    private function puedeCambiarEstadoRemisiones(Request $request): bool
+    {
+        return $request->user()?->hasAnyRole(['admin', 'prestador']) ?? false;
     }
 
     public function resultados(Orden $orden,Examen $examen)
