@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\RespaldarBaseDeDatos;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -65,6 +66,36 @@ test('genera SQL comprimido privado sin dejar credenciales ni temporales', funct
     expect($capture['args'])->toContain('--single-transaction', '--quick', '--skip-lock-tables', '--no-tablespaces', '--set-gtid-purged=OFF');
     expect(implode(' ', $capture['args']))->not->toContain('backup_user', 'clave con');
     expect($capture['options'])->toContain('user="backup_user"', 'protocol="TCP"', 'password="clave con \\"comillas\\" \\\\ # ; $ y\\nsalto"');
+});
+
+test('rechaza un hosting sin proc_open antes de crear archivos o temporales', function () {
+    $service = new class extends RespaldarBaseDeDatos
+    {
+        protected function permiteProcesos(): bool
+        {
+            return false;
+        }
+    };
+    $this->app->instance(RespaldarBaseDeDatos::class, $service);
+    $this->artisan('db:backup')->expectsOutputToContain('proc_open deshabilitado')->assertFailed();
+    expect(is_dir($this->backupDirectory))->toBeFalse();
+});
+
+test('el cliente mariadb usa opciones compatibles y conserva el mismo formato SQL', function () {
+    $client = $this->backupTestPath.'/mariadb-dump';
+    $capture = var_export($this->backupTestPath.'/args-mariadb.json', true);
+    file_put_contents($client, '#!'.PHP_BINARY."\n<?php\n".
+        'file_put_contents('.$capture.', json_encode($argv));'.
+        'echo "CREATE TABLE prueba (id INT);\n";');
+    chmod($client, 0700);
+    config(['backups.binary' => $client]);
+    $this->artisan('db:backup')->assertSuccessful();
+    $args = json_decode(file_get_contents($this->backupTestPath.'/args-mariadb.json'), true);
+    expect($args)->toContain('--single-transaction', '--quick', '--skip-lock-tables', '--hex-blob')
+        ->not->toContain('--set-gtid-purged=OFF');
+    $files = glob($this->backupDirectory.'/*.sql.gz');
+    expect($files)->toHaveCount(1);
+    expect(gzdecode(file_get_contents($files[0])))->toContain('CREATE TABLE prueba');
 });
 
 test('conserva las copias anteriores y elimina el parcial cuando falla mysqldump', function () {

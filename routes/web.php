@@ -104,7 +104,8 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('can:editar_orden')->group(function () {
         Route::get('/ordenes-medicas/{orden}/edit', [OrdenController::class, 'edit'])->name('ordenes.edit');
-        Route::patch('/ordenes-medicas/{orden}/remisiones/{remision}/estado', [OrdenController::class, 'actualizarEstadoRemision'])->name('ordenes.remisiones.estado');
+        Route::patch('/ordenes-medicas/{orden}/remisiones/{remision}/estado', [OrdenController::class, 'actualizarEstadoRemision'])          
+            ->name('ordenes.remisiones.estado');
         Route::put('/ordenes-medicas/{orden}', [OrdenController::class, 'update'])->name('ordenes.update');
     });
 
@@ -123,6 +124,7 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware(['can:ver_procedimiento', 'can:gestionar_procedimiento'])->group(function () {
         Route::patch('/procedimientos/{procedimiento}/avanzar-estado', [ProcedimientoController::class, 'avanzarEstado'])
+            ->middleware('role:admin')
             ->name('procedimientos.avanzar-estado');
         Route::patch('/procedimientos/{procedimiento}/prioridad-muestra', [TurnoMuestraController::class, 'prioridad'])
             ->name('procedimientos.prioridad-muestra');

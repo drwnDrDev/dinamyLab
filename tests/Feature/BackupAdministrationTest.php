@@ -183,6 +183,52 @@ test('los fallos no revelan detalles internos ni eliminan copias anteriores', fu
     $this->assertDatabaseCount('eventos_actividad', 0);
 });
 
+test('un hosting sin proc_open muestra la limitación y permite descargar las copias anteriores', function () {
+    $path = ($this->crearCopia)();
+    $service = new class extends RespaldarBaseDeDatos
+    {
+        protected function permiteProcesos(): bool
+        {
+            return false;
+        }
+    };
+    $this->app->instance(RespaldarBaseDeDatos::class, $service);
+    $respuesta = $this->actingAs($this->admin)->get(route('backups.index'))->assertOk()
+        ->assertSee('El hosting tiene proc_open deshabilitado.')
+        ->assertSee('phpMyAdmin')->assertSee(basename($path));
+    $dom = new DOMDocument;
+    @$dom->loadHTML('<?xml encoding="UTF-8">'.$respuesta->getContent());
+    $boton = (new DOMXPath($dom))->query('//form[@id="crear-backup"]//button')->item(0);
+    expect($boton->hasAttribute('disabled'))->toBeTrue();
+    $this->post(route('backups.store'))->assertRedirect(route('backups.index'))
+        ->assertSessionHas('error', fn ($mensaje) => str_contains($mensaje, 'proc_open deshabilitado'));
+    expect(glob($this->backupDirectory.'/*.sql.gz'))->toBe([$path]);
+    expect(glob($this->backupDirectory.'/*.part'))->toBe([]);
+    $this->get(route('backups.download', basename($path)))->assertOk()->assertDownload(basename($path));
+    $this->assertDatabaseMissing('eventos_actividad', ['evento' => 'backup.creado']);
+});
+
+test('un cliente ausente se explica sin mostrar su ruta privada', function () {
+    config(['backups.binary' => '/ruta/privada/cliente-no-disponible']);
+    $this->actingAs($this->admin)->get(route('backups.index'))->assertOk()
+        ->assertSee('No se encontró un cliente mysqldump o mariadb-dump ejecutable.')
+        ->assertDontSee('/ruta/privada');
+    $this->post(route('backups.store'))->assertRedirect(route('backups.index'))
+        ->assertSessionHas('error', fn ($mensaje) => str_contains($mensaje, 'DB_BACKUP_BINARY') && ! str_contains($mensaje, '/ruta/privada'));
+});
+
+test('el mensaje de respaldo concurrente solo se muestra cuando el bloqueo esta ocupado', function () {
+    ($this->crearCopia)();
+    $bloqueo = fopen(glob($this->backupDirectory.'/*lock')[0], 'c');
+    flock($bloqueo, LOCK_EX);
+    try {
+        $this->actingAs($this->admin)->post(route('backups.store'))->assertRedirect(route('backups.index'))
+            ->assertSessionHas('error', fn ($mensaje) => str_contains($mensaje, 'Ya hay un respaldo en ejecución'));
+    } finally {
+        fclose($bloqueo);
+    }
+});
+
 test('un destino público falla sin listar ni entregar archivos', function () {
     config(['backups.path' => public_path()]);
     $this->actingAs($this->admin)->get(route('backups.index'))->assertOk()

@@ -4,12 +4,25 @@
             <a href="{{ route('backups.index') }}" class="btn btn-secondary">Actualizar</a>
             <form method="POST" action="{{ route('backups.store') }}" id="crear-backup">
                 @csrf
-                <button type="submit" class="btn btn-primary disabled:opacity-50" @disabled($error)>Crear copia de seguridad</button>
+                <button type="submit" class="btn btn-primary disabled:opacity-50" @disabled($error || $limitacion)>Crear copia de seguridad</button>
             </form>
         </x-index.header>
 
         @if ($error)
             <p role="alert" class="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">{{ $error }}</p>
+        @endif
+
+        @if ($limitacion)
+            <section role="alert" class="surface space-y-3 p-4 text-sm">
+                <h2 class="font-semibold">Copia desde la aplicación no disponible en este servidor</h2>
+                <p>{{ $limitacion }}</p>
+                <p>Puede seguir descargando las copias existentes. Para obtener una nueva sin consola:</p>
+                <ol class="list-decimal space-y-1 pl-5">
+                    <li>En cPanel, abra <strong>Copias de seguridad</strong> y descargue la copia de la base de datos de esta instalación.</li>
+                    <li>También puede abrir <strong>phpMyAdmin</strong>, seleccionar esa base de datos y exportar todas sus tablas en formato SQL, con estructura y datos.</li>
+                    <li>Conserve el archivo descargado antes de aplicar las actualizaciones.</li>
+                </ol>
+            </section>
         @endif
 
         <div class="grid gap-4 sm:grid-cols-3">

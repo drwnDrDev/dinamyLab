@@ -73,8 +73,11 @@ class TrasladoPendientesRipsTest extends TestCase
 
     public function test_terminar_manualmente_asigna_al_prestador_y_exporta_sin_crear_resultados(): void
     {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
         $p = $this->procedimiento(Estado::PROCESO, ['empleado_id' => null]);
-        $this->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->actingAs($admin)->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->actingAs($this->usuario);
         $this->assertSame($this->empleado->id, $p->fresh()->empleado_id);
         $this->postJson(route('descargar.rips'), $this->datosEnvio())->assertOk()
             ->assertJsonCount(1, 'usuarios.0.servicios.procedimientos')
@@ -96,15 +99,19 @@ class TrasladoPendientesRipsTest extends TestCase
 
     public function test_la_finalizacion_manual_no_publica_datos_parciales_ni_al_entregar(): void
     {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
         $p = $this->procedimiento(Estado::PROCESO);
         $parametro = Parametro::create(['nombre' => 'Valor parcial', 'slug' => 'manual-parcial', 'tipo_dato' => 'text', 'examen_id' => $this->examen->id]);
         Resultado::create(['procedimiento_id' => $p->id, 'parametro_id' => $parametro->id, 'resultado' => 'Dato parcial reservado']);
         $token = ActividadController::tokenImpresion(collect([$p]));
-        $this->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->actingAs($admin)->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->actingAs($this->usuario);
         $this->assertNotNull($p->fresh()->terminado_manualmente_at);
         $this->assertFalse($p->fresh()->tieneResultadosPublicados());
         $this->assertFalse(Procedimiento::conResultadosPublicados()->whereKey($p->id)->exists());
-        $this->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::TERMINADO->value])->assertRedirect();
+        $this->actingAs($admin)->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::TERMINADO->value])->assertRedirect();
+        $this->actingAs($this->usuario);
         $this->assertNotNull($p->fresh()->terminado_manualmente_at);
         $this->get(route('resultados.show', $p))->assertRedirect(route('procedimientos.show', $p));
         $this->get(route('resultados.reporte_orden', $this->orden))->assertOk()->assertDontSee('Dato parcial reservado');
@@ -117,9 +124,12 @@ class TrasladoPendientesRipsTest extends TestCase
 
     public function test_reabrir_y_capturar_resultados_publica_por_el_flujo_normal(): void
     {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
         $p = $this->procedimiento(Estado::PROCESO);
         $parametro = Parametro::create(['nombre' => 'Resultado', 'slug' => 'manual-reabierto', 'tipo_dato' => 'text', 'examen_id' => $this->examen->id]);
-        $this->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->actingAs($admin)->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->actingAs($this->usuario);
         $this->patchJson(route('procedimientos.observaciones', $p), ['estado' => Estado::PROCESO->value, 'observacion' => 'Reabrir para capturar el resultado.'])->assertOk();
         $this->assertNull($p->fresh()->terminado_manualmente_at);
         $this->postJson(route('resultados.store', $p), ['resultados' => [$parametro->id => 'Valor validado']])->assertOk();
@@ -208,12 +218,15 @@ class TrasladoPendientesRipsTest extends TestCase
 
     public function test_una_continuacion_tambien_puede_exportar_y_trasladar_lo_que_sigue_en_proceso(): void
     {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
         $this->procedimiento(Estado::TERMINADO);
         $p = $this->procedimiento(Estado::PROCESO);
         $otro = $this->procedimiento(Estado::PROCESO);
         $this->postJson(route('descargar.rips'), $this->datosEnvio())->assertOk();
         $primera = $this->orden->ordenCopia()->sole();
-        $this->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->actingAs($admin)->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->actingAs($this->usuario);
         $this->postJson(route('descargar.rips'), $this->datosEnvio())->assertOk();
         $segunda = $primera->ordenCopia()->sole();
         $this->assertSame('B-'.$primera->numero, $segunda->numero);
@@ -293,9 +306,12 @@ class TrasladoPendientesRipsTest extends TestCase
 
     public function test_no_sustituye_un_responsable_ya_asignado_al_finalizar(): void
     {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
         $otro = Empleado::factory()->create(['empresa_id' => $this->sede->empresa_id]);
         $p = $this->procedimiento(Estado::PROCESO, ['empleado_id' => $otro->id]);
-        $this->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->actingAs($admin)->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])->assertRedirect();
+        $this->actingAs($this->usuario);
         $this->assertSame($otro->id, $p->fresh()->empleado_id);
         $this->postJson(route('descargar.rips'), $this->datosEnvio())->assertOk()
             ->assertJsonPath('usuarios.0.servicios.procedimientos.0.numDocumentoIdentificacion', $otro->numero_documento);
@@ -399,7 +415,7 @@ class TrasladoPendientesRipsTest extends TestCase
         $this->assertDatabaseHas('rips_consecutivos', ['ultimo' => 0]);
     }
 
-    public function test_otro_prestador_usa_el_primero_registrado_en_vez_del_usuario_que_avanza(): void
+    public function test_otro_prestador_no_puede_avanzar_el_estado_desde_la_orden(): void
     {
         $p = $this->procedimiento(Estado::PROCESO, ['empleado_id' => null]);
         $otroUsuario = User::factory()->create();
@@ -408,8 +424,9 @@ class TrasladoPendientesRipsTest extends TestCase
         $otro->sedes()->attach($this->sede->id);
         $this->empleado->sedes()->detach($this->sede->id);
         $this->actingAs($otroUsuario)->patch(route('procedimientos.avanzar-estado', $p), ['estado_actual' => Estado::PROCESO->value])
-            ->assertRedirect();
-        $this->assertSame($this->empleado->id, $p->fresh()->empleado_id);
+            ->assertForbidden();
+        $this->assertNull($p->fresh()->empleado_id);
+        $this->assertSame(Estado::PROCESO->value, $p->fresh()->estado);
     }
 
     public function test_los_errores_de_lotes_grandes_resumen_el_total_sin_saturar_la_sesion(): void
