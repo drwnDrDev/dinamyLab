@@ -177,6 +177,11 @@
                                         <x-status-badge :estado="$procedimiento->estado" />
                                     </button>
                                 </form>
+                            @elseif (auth()->user()->can('gestionar_procedimiento'))
+                                <a href="{{ route('procedimientos.show', $procedimiento) }}" class="inline-flex flex-col items-start gap-1">
+                                    <x-status-badge :estado="$procedimiento->estado" />
+                                    <span class="text-xs font-semibold text-primary-strong hover:underline">Gestionar</span>
+                                </a>
                             @else
                                 <x-status-badge :estado="$procedimiento->estado" />
                             @endif
