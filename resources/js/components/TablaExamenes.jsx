@@ -1,6 +1,6 @@
 import React from 'react';
 import { useState, useEffect } from 'react';
-import { calcularResumenPago } from '../lib/pagoOrden';
+import { calcularResumenPagoConAbonoPorDefecto } from '../lib/pagoOrden';
 
 const TrashIcon = () => (
   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -13,26 +13,30 @@ const formatCOP = (value) =>
   new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(value);
 
 const TablaExamenes = ({ examenes, remisiones = [], onRemove, onCantidadChange, onChangeValores, mostrarResumen = true, abonoInicial = 0, descuentoInicial = 0 }) => {
-  const [abono, setAbono] = useState(Number(abonoInicial));
-  const [descuento, setDescuento] = useState(Number(descuentoInicial));
-  const [abonoActive, setAbonoActive] = useState(Number(abonoInicial) > 0);
-  const [descuentoActive, setDescuentoActive] = useState(Number(descuentoInicial) > 0);
-
-  if (!Array.isArray(examenes)) return null;
-
   const parseValor = (valor) => {
     if (typeof valor === 'number') return valor;
     if (typeof valor === 'string') return parseFloat(valor) || 0;
     return 0;
   };
 
-  const subtotalExamenes = examenes.reduce((sum, ex) => {
+  const examenesLista = Array.isArray(examenes) ? examenes : [];
+  const subtotalExamenes = examenesLista.reduce((sum, ex) => {
     return sum + ((ex.cantidad || 1) * parseValor(ex.valor));
   }, 0);
-
   const subtotalRemisiones = remisiones.reduce((sum, remision) => sum + parseValor(remision.valor), 0);
   const subtotal = subtotalExamenes + subtotalRemisiones;
-  const resumenPago = calcularResumenPago(subtotal, descuento, abono, descuentoActive, abonoActive);
+  const descuentoInicialNumero = Number(descuentoInicial);
+  const totalInicial = subtotal - (descuentoInicialNumero > 0 ? descuentoInicialNumero : 0);
+  const abonoInicialNumero = Number(abonoInicial);
+
+  const [abono, setAbono] = useState(abonoInicialNumero);
+  const [abonoManual, setAbonoManual] = useState(abonoInicialNumero > 0 && abonoInicialNumero !== totalInicial);
+  const [descuento, setDescuento] = useState(descuentoInicialNumero);
+  const [descuentoActive, setDescuentoActive] = useState(descuentoInicialNumero > 0);
+
+  if (!Array.isArray(examenes)) return null;
+
+  const resumenPago = calcularResumenPagoConAbonoPorDefecto(subtotal, descuento, abono, descuentoActive, abonoManual);
   const { total, saldo, abonoExcede, descuentoExcede } = resumenPago;
   const descuentoAplicado = resumenPago.descuento;
   const abonoAplicado = resumenPago.abono;
@@ -111,9 +115,6 @@ const TablaExamenes = ({ examenes, remisiones = [], onRemove, onCantidadChange, 
           <button type="button" onClick={() => setDescuentoActive(!descuentoActive)} className={chipClass(descuentoActive)}>
             Descuento
           </button>
-          <button type="button" onClick={() => setAbonoActive(!abonoActive)} className={chipClass(abonoActive)}>
-            Abono
-          </button>
         </div>
 
         {/* Columna derecha: resumen de valores */}
@@ -162,34 +163,37 @@ const TablaExamenes = ({ examenes, remisiones = [], onRemove, onCantidadChange, 
             </span>
           </div>
 
-          {/* Abono y Saldo (solo si activo) */}
-          {abonoActive && (
-            <>
-              <div className="border-t border-borders/60 my-0.5" />
-              <div className="flex items-center justify-between gap-8">
-                <label htmlFor="input-abono" className="text-sm text-gray-500 cursor-pointer">Abono</label>
-                <input
-                  id="input-abono"
-                  type="number"
-                  min="0"
-                  max={Math.max(0, total)}
-                  step="0.01"
-                  value={abono}
-                  placeholder="0"
-                  onChange={(e) => setAbono(parseFloat(e.target.value) || 0)}
-                  className={`w-28 px-2 py-1 border rounded-md text-right text-sm bg-white focus:outline-none focus:ring-1 ${
-                    abonoExcede ? 'border-red-400 focus:ring-red-400' : 'border-borders focus:ring-primary'
-                  }`}
-                />
-              </div>
-              <div className="flex items-center justify-between gap-8">
-                <span className="text-sm text-gray-500">Saldo</span>
-                <span className={`text-sm font-semibold tabular-nums ${abonoExcede ? 'text-red-500' : 'text-text'}`}>
-                  {formatCOP(saldo)}
-                </span>
-              </div>
-            </>
-          )}
+          {/* Abono y Saldo */}
+          <div className="border-t border-borders/60 my-0.5" />
+          <div className="flex items-center justify-between gap-8">
+            <label htmlFor="input-abono" className="text-sm text-gray-500 cursor-pointer">Abono</label>
+            <input
+              id="input-abono"
+              type="number"
+              required
+              min="0"
+              max={Math.max(0, total)}
+              step="0.01"
+              value={abonoAplicado}
+              placeholder="0"
+              onChange={(e) => {
+                setAbono(parseFloat(e.target.value) || 0);
+                setAbonoManual(true);
+              }}
+              className={`w-28 px-2 py-1 border rounded-md text-right text-sm bg-white focus:outline-none focus:ring-1 ${
+                abonoExcede ? 'border-red-400 focus:ring-red-400' : 'border-borders focus:ring-primary'
+              }`}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-8">
+            <span className="text-sm text-gray-500">Saldo</span>
+            <span className={`text-sm font-semibold tabular-nums ${abonoExcede ? 'text-red-500' : 'text-text'}`}>
+              {formatCOP(saldo)}
+            </span>
+          </div>
+          <p className="text-xs text-gray-400 text-right">
+            Se precarga con el total; ajústalo si el pago es parcial.
+          </p>
 
         </div>
       </div>}

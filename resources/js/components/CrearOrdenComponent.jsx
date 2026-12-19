@@ -374,8 +374,8 @@ const CrearOrdenComponent = ({ paciente, dataDefoult = ordenDataDefault }) => {
                             )
                         )}
 
-                        {/* PASO 2: Exámenes */}
-                        {currentStep === 2 && (
+                        {/* PASO 2: Exámenes (se mantiene montado para conservar abono y descuento) */}
+                        <div className={currentStep === 2 ? '' : 'hidden'}>
                             <DatosExamenes
                                 formExamenes={formOrden.examenes}
                                 remisiones={formOrden.remisiones}
@@ -391,7 +391,7 @@ const CrearOrdenComponent = ({ paciente, dataDefoult = ordenDataDefault }) => {
                                 descuento={formOrden.descuento}
                                 onGuardandoRemisionChange={setGuardandoRemision}
                             />
-                        )}
+                        </div>
 
                         {/* PASO 3: Datos de la Orden */}
                         {currentStep === 3 && (

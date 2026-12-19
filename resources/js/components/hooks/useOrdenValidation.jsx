@@ -58,9 +58,13 @@ const validationRules = {
   },
 
   abono: {
-    required: false,
-    validate: (value, formData) => Number.isFinite(Number(value)) && Number(value) >= 0 && value <= (formData.total || 0),
-    message: "El abono no puede exceder el total"
+    required: true,
+    validate: (value, formData) =>
+      value !== '' && value !== null && value !== undefined
+      && Number.isFinite(Number(value))
+      && Number(value) >= 0
+      && Number(value) <= (formData.total || 0),
+    message: "El abono es obligatorio y no puede exceder el total"
   },
   
   total: {
