@@ -3,6 +3,9 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { toast } from "./lib/toast";
 
+const formatCOP = (value) =>
+    new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(value);
+
 function ExamenDetail({ examen, canEditExam, canEditDescription }) {
 
     const [ isEditingValor, setIsEditingValor] = React.useState(false);
@@ -192,9 +195,9 @@ function ExamenDetail({ examen, canEditExam, canEditDescription }) {
                         Guardar
                     </button>
                      </>
-                    : <span>Valor: {nuevoValor}</span>
+                    : <span>Valor: {formatCOP(nuevoValor)}</span>
                 ) : (
-                 <span>Valor: {nuevoValor}</span>
+                 <span>Valor: {formatCOP(nuevoValor)}</span>
                  )
                 }
               {canEditExam && <span

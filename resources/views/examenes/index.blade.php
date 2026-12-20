@@ -73,6 +73,7 @@
                                 <th class="px-4 py-2 text-text font-semibold">CUP</th>
                                 <th class="px-4 py-2 text-text font-semibold">Nombre</th>
                                 <th class="px-4 py-2 text-text font-semibold">Descripcion</th>
+                                <th class="px-4 py-2 text-right text-text font-semibold">Valor</th>
                                 <th class="px-4 py-2 text-text font-semibold">Acciones</th>
                             </tr>
                         </thead>
@@ -94,6 +95,7 @@
                                     <td class="px-4 py-2">{{ $examen->cup }}</td>
                                     <td class="px-4 py-2">{{ $examen->nombre }}</td>
                                     <td class="px-4 py-2">{{ $examen->descripcion }}</td>
+                                    <td class="px-4 py-2 text-right"><x-moneda :valor="$examen->valor" /></td>
                                     <td class="px-4 py-2">
                                         <a href="{{ route('examenes.show', $examen->id) }}"
                                             class="text-primary hover:underline">Ver</a>
@@ -107,6 +109,51 @@
                     </table>
                 @endif
 
+    </div>
+
+    <h2 class="text-text text-2xl font-bold leading-tight tracking-[-0.015em] px-4 pb-3 pt-5">Remisiones actuales</h2>
+    <div class="my-3 overflow-hidden rounded-xl border border-borders bg-background">
+        <div class="flex flex-col">
+            <div class="flex items-center justify-between border-b border-borders px-4 py-3">
+                <span class="text-text text-base font-semibold">Remisiones con precio</span>
+                <span class="text-sm text-gray-500">{{ $remisiones->count() }} en el catálogo</span>
+            </div>
+            <div class="px-4 py-3">
+                @if ($remisiones->isEmpty())
+                    <div class="text-text text-base font-normal">Aún no hay remisiones con precio registrado.</div>
+                @else
+                    <div class="max-h-96 overflow-auto">
+                        <table class="w-full table-auto">
+                            <thead class="sticky top-0 bg-background">
+                                <tr class="text-left">
+                                    <th class="px-4 py-2 text-text font-semibold">CUP</th>
+                                    <th class="px-4 py-2 text-text font-semibold">Remisión</th>
+                                    <th class="px-4 py-2 text-text font-semibold">IPS / precio</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($remisiones as $remision)
+                                    <tr class="border-b border-borders align-top">
+                                        <td class="px-4 py-2 font-mono text-sm">{{ $remision->cup }}</td>
+                                        <td class="px-4 py-2">{{ $remision->nombre }}</td>
+                                        <td class="px-4 py-2">
+                                            <ul class="space-y-1">
+                                                @foreach ($remision->valores as $valor)
+                                                    <li class="flex flex-wrap items-center justify-between gap-4">
+                                                        <span>{{ $valor->ipsExterna?->nombre ?? 'Sin IPS' }}</span>
+                                                        <x-moneda :valor="$valor->precio" class="font-semibold" />
+                                                    </li>
+                                                @endforeach
+                                            </ul>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
+        </div>
     </div>
 </x-canva>
 {{ $examenes->links() }}

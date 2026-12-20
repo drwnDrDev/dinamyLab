@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Estado;
 use App\Models\Examen;
 use App\Models\Procedimiento;
+use App\Models\Remision;
 use App\Services\EscogerReferencia;
 use App\Services\GuardarResultadosLote;
 use Carbon\Carbon;
@@ -36,7 +37,13 @@ class ExamenController extends Controller
             ->paginate(25)
             ->withQueryString();
 
-        return view('examenes.index', compact('examenes'));
+        $remisiones = Remision::query()
+            ->whereHas('valores')
+            ->with(['valores' => fn ($query) => $query->orderBy('precio')->orderBy('id'), 'valores.ipsExterna'])
+            ->orderBy('nombre')
+            ->get();
+
+        return view('examenes.index', compact('examenes', 'remisiones'));
     }
 
     /**
