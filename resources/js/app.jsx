@@ -10,6 +10,7 @@ import DropdownComponent from './components/DropdownComponent';
 import Typewriter from './components/guest/Typewriter';
 import TarifasExamenesSede from './components/TarifasExamenesSede';
 import ResultadosLote from './components/resultados/ResultadosLote';
+import CotizacionExamenes from './components/CotizacionExamenes';
 import { toast } from './lib/toast';
 import { mountToasts } from './lib/toastDom';
 import { montarEdicionesResultados } from './lib/edicionResultadosDom';
@@ -69,6 +70,14 @@ if (document.getElementById('tarifas-examenes-root')) {
     const root = createRoot(element);
     const canEdit = element.getAttribute('data-can-edit') === 'true';
     root.render(<TarifasExamenesSede sedeId={sedeId} canEdit={canEdit} />);
+}
+
+if (document.getElementById('cotizacion-examenes-root')) {
+    const element = document.getElementById('cotizacion-examenes-root');
+    const datos = document.getElementById('cotizacion-examenes-data');
+    const examenesIniciales = datos ? JSON.parse(datos.textContent) : [];
+    const root = createRoot(element);
+    root.render(<CotizacionExamenes examenesIniciales={examenesIniciales} />);
 }
 
 if (document.getElementById('resultados-lote-root')) {
