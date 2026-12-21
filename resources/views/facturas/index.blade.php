@@ -13,6 +13,10 @@
   </x-slot>
   <x-canva>
     <form method="GET" action="{{ route('facturas') }}" class="py-3 flex flex-wrap gap-3">
+      <input type="hidden" name="fecha_inicio" value="{{ request('fecha_inicio', $fechaInicio) }}">
+      <input type="hidden" name="fecha_fin" value="{{ request('fecha_fin', $fechaFin) }}">
+      <input type="hidden" name="balance_sede_id" value="{{ request('balance_sede_id') }}">
+      <input type="hidden" name="vendedor_id" value="{{ request('vendedor_id') }}">
       <label class="flex flex-col min-w-40 h-12 w-full">
         <div class="flex w-full flex-1 items-stretch rounded-xl h-full">
           <div
@@ -41,7 +45,6 @@
     <section class="rounded-xl border border-borders bg-background p-4 mb-5">
       <h3 class="text-text text-xl font-bold mb-3">Balance de ingresos · abonos recibidos</h3>
       <form method="GET" action="{{ route('facturas') }}" class="flex flex-wrap items-end gap-3">
-        <input type="hidden" name="busqueda" value="{{ request('busqueda') }}">
         <label class="flex flex-col gap-1">Desde<input type="date" name="fecha_inicio" value="{{ request('fecha_inicio', $fechaInicio) }}" class="rounded-lg border-borders bg-secondary text-text"></label>
         <label class="flex flex-col gap-1">Hasta<input type="date" name="fecha_fin" value="{{ request('fecha_fin', $fechaFin) }}" class="rounded-lg border-borders bg-secondary text-text"></label>
         @if(auth()->user()->hasRole('admin'))
