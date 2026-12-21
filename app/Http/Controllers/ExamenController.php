@@ -47,6 +47,34 @@ class ExamenController extends Controller
     }
 
     /**
+     * Genera una cotización imprimible con los exámenes seleccionados.
+     */
+    public function cotizacion(Request $request)
+    {
+        $datos = $request->validate([
+            'examenes' => ['required', 'array', 'min:1', 'max:50'],
+            'examenes.*' => ['integer', 'distinct', 'exists:examenes,id'],
+        ], [
+            'examenes.required' => 'Selecciona al menos un examen para cotizar.',
+            'examenes.array' => 'La selección de exámenes no es válida.',
+            'examenes.min' => 'Selecciona al menos un examen para cotizar.',
+            'examenes.max' => 'Solo puedes cotizar hasta 50 exámenes a la vez.',
+            'examenes.*.integer' => 'La selección de exámenes no es válida.',
+            'examenes.*.distinct' => 'No puedes repetir un examen en la cotización.',
+            'examenes.*.exists' => 'Uno de los exámenes seleccionados no existe.',
+        ]);
+
+        $examenes = Examen::query()
+            ->whereIn('id', $datos['examenes'])
+            ->orderBy('nombre')
+            ->get();
+
+        $total = $examenes->sum(fn ($examen) => (float) $examen->valor);
+
+        return view('examenes.cotizacion', compact('examenes', 'total'));
+    }
+
+    /**
      * Show the form for creating a new resource.
      */
     public function create()

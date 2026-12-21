@@ -161,6 +161,7 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('can:ver_examen')->group(function () {
         Route::get('/examenes', [ExamenController::class, 'index'])->name('examenes');
+        Route::get('/examenes/cotizacion', [ExamenController::class, 'cotizacion'])->name('examenes.cotizacion');
         Route::get('/examenes/{examen}', [ExamenController::class, 'show'])->name('examenes.show');
     });
 
