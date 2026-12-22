@@ -6,9 +6,9 @@
     <h2 class="font-semibold text-xl text-gray-800 leading-tight">
             Facturación
 
-            @can('ver_facturas')
-             <x-primary-button class="bg-violet-300" href="{{route('resoluciones.create')}}">Nueva Resolucion</x-primary-button>
-            @endcan
+            @role('admin')
+             <x-primary-button class="bg-violet-300" href="{{ route('resoluciones.index') }}">Administrar resoluciones</x-primary-button>
+            @endrole
     </h2>
   </x-slot>
   <x-canva>
