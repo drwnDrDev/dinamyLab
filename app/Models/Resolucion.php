@@ -6,21 +6,6 @@ use Illuminate\Database\Eloquent\Model;
 
 class Resolucion extends Model
 {
-
-        //     Schema::create('resoluciones', function (Blueprint $table) {
-        //     $table->id();
-        //     $table->string('prefijo', 10)->nullable();
-        //     $table->string('res_facturacion')->nullable();
-        //     $table->bigInteger('incio_facturacion')->nullable();
-        //     $table->bigInteger('fin_facturacion')->nullable();
-        //     $table->date('fecha_inicio')->nullable();
-        //     $table->date('fecha_fin')->nullable();
-        //     $table->boolean('activa')->default(true);
-        //     $table->morphs('uso'); // This will create `uso_type` and `uso_id` columns for polymorphic relations
-        //     $table->timestamps();
-        // });
-
-
     protected $fillable = [
         'prefijo',
         'res_facturacion',
@@ -30,15 +15,20 @@ class Resolucion extends Model
         'fecha_fin',
         'activa',
         'uso_type',
-        'uso_id'
+        'uso_id',
     ];
-    protected function uso()
+
+    public function uso()
     {
         return $this->morphTo();
     }
-    
 
-    protected function cast()
+    public function facturas()
+    {
+        return $this->hasMany(Factura::class);
+    }
+
+    protected function casts(): array
     {
         return [
             'incio_facturacion' => 'integer',

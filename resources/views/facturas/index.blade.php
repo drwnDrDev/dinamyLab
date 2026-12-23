@@ -6,13 +6,17 @@
     <h2 class="font-semibold text-xl text-gray-800 leading-tight">
             Facturación
 
-            @can('ver_facturas')
-             <x-primary-button class="bg-violet-300" href="{{route('resoluciones.create')}}">Nueva Resolucion</x-primary-button>
-            @endcan
+            @role('admin')
+             <x-primary-button class="bg-violet-300" href="{{ route('resoluciones.index') }}">Administrar resoluciones</x-primary-button>
+            @endrole
     </h2>
   </x-slot>
   <x-canva>
     <form method="GET" action="{{ route('facturas') }}" class="py-3 flex flex-wrap gap-3">
+      <input type="hidden" name="fecha_inicio" value="{{ request('fecha_inicio', $fechaInicio) }}">
+      <input type="hidden" name="fecha_fin" value="{{ request('fecha_fin', $fechaFin) }}">
+      <input type="hidden" name="balance_sede_id" value="{{ request('balance_sede_id') }}">
+      <input type="hidden" name="vendedor_id" value="{{ request('vendedor_id') }}">
       <label class="flex flex-col min-w-40 h-12 w-full">
         <div class="flex w-full flex-1 items-stretch rounded-xl h-full">
           <div
@@ -38,6 +42,19 @@
     </form>
 
     <h2 class="text-text text-2xl font-bold leading-tight tracking-[-0.015em] px-4 pb-3 pt-5">Facturas recientes</h2>
+    <section class="rounded-xl border border-borders bg-background p-4 mb-5">
+      <h3 class="text-text text-xl font-bold mb-3">Balance de ingresos · abonos recibidos</h3>
+      <form method="GET" action="{{ route('facturas') }}" class="flex flex-wrap items-end gap-3">
+        <label class="flex flex-col gap-1">Desde<input type="date" name="fecha_inicio" value="{{ request('fecha_inicio', $fechaInicio) }}" class="rounded-lg border-borders bg-secondary text-text"></label>
+        <label class="flex flex-col gap-1">Hasta<input type="date" name="fecha_fin" value="{{ request('fecha_fin', $fechaFin) }}" class="rounded-lg border-borders bg-secondary text-text"></label>
+        @if(auth()->user()->hasRole('admin'))
+        <label class="flex flex-col gap-1">Sede<select name="balance_sede_id" class="rounded-lg border-borders bg-secondary text-text"><option value="">Todas</option>@foreach($sedes as $sedeOpcion)<option value="{{ $sedeOpcion->id }}" @selected(request('balance_sede_id') == $sedeOpcion->id)>{{ $sedeOpcion->nombre }}</option>@endforeach</select></label>
+        @endif
+        <label class="flex flex-col gap-1">Vendedor<select name="vendedor_id" class="rounded-lg border-borders bg-secondary text-text"><option value="">Todos</option>@foreach($vendedores as $vendedor)<option value="{{ $vendedor->id }}" @selected(request('vendedor_id') == $vendedor->id)>{{ $vendedor->name }}</option>@endforeach</select></label>
+        <button class="rounded-lg bg-primary px-4 py-2 text-white" type="submit">Filtrar balance</button>
+        <strong class="text-text text-lg">Total: {{ number_format($totalAbonos, 0, ',', '.') }}</strong>
+      </form>
+    </section>
     <div class="my-3 flex overflow-hidden rounded-xl border border-borders bg-background">
       <table class="flex-1">
         <thead>
