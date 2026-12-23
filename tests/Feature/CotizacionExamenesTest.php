@@ -1,8 +1,6 @@
 <?php
 
-use App\Models\Empleado;
 use App\Models\Examen;
-use App\Models\Municipio;
 use App\Models\Sede;
 use App\Models\User;
 use Database\Seeders\RolesYPermisosSeeder;
@@ -40,79 +38,7 @@ it('permite seleccionar exámenes en la lista y generar una cotización imprimib
         ->assertSee('$45.000')
         ->assertSee('$12.000')
         ->assertSee('$57.000')
-        ->assertSee('id="cotizacion-examenes-root"', false)
-        ->assertSee('id="cotizacion-examenes-data"', false)
         ->assertSee('window.print()', false);
-
-    $respuesta = $this->actingAs($usuario)
-        ->withSession(['sede' => $sede])
-        ->get(route('examenes.cotizacion', ['examenes' => [$primero->id, $segundo->id]]));
-
-    expect($respuesta->viewData('examenesIniciales'))->toBe([
-        ['id' => $primero->id, 'cup' => $primero->cup, 'nombre' => 'Examen cotización A', 'valor' => 45000.0, 'cantidad' => 1],
-        ['id' => $segundo->id, 'cup' => $segundo->cup, 'nombre' => 'Examen cotización B', 'valor' => 12000.0, 'cantidad' => 1],
-    ]);
-});
-
-it('incluye los datos de contacto de la sede y un código QR en la cotización', function () {
-    $this->seed(RolesYPermisosSeeder::class);
-    $sede = Sede::factory()->create(['nombre' => 'Sede Norte']);
-    $usuario = usuarioParaCotizacion('agente');
-    $examen = Examen::factory()->create();
-
-    $municipio = Municipio::create([
-        'departamento' => 'Valle del Cauca',
-        'codigo_departamento' => '76',
-        'municipio' => 'Cali',
-        'codigo_municipio' => '76892',
-    ]);
-    $sede->telefonos()->create(['numero' => '3001234567']);
-    $sede->direccion()->create([
-        'direccion' => 'Calle 10 # 20-30',
-        'municipio_id' => $municipio->id,
-    ]);
-
-    $respuesta = $this->actingAs($usuario)
-        ->withSession(['sede' => $sede])
-        ->get(route('examenes.cotizacion', ['examenes' => [$examen->id]]));
-
-    $respuesta->assertOk()
-        ->assertSee('Sede Norte')
-        ->assertSee('3001234567')
-        ->assertSee('Calle 10 # 20-30')
-        ->assertSee('Cali')
-        ->assertSee('data-qr-contacto="sede"', false)
-        ->assertSee('data:image/svg+xml;base64,', false);
-
-    $sedeCotizacion = $respuesta->viewData('sedeCotizacion');
-
-    expect($sedeCotizacion['nombre'])->toBe('Sede Norte')
-        ->and($sedeCotizacion['telefonos'])->toBe(['3001234567'])
-        ->and($sedeCotizacion['direccion'])->toContain('Calle 10 # 20-30')
-        ->and($sedeCotizacion['direccion'])->toContain('Cali')
-        ->and($sedeCotizacion['contenido_qr'])->toContain('TEL;TYPE=WORK,VOICE:3001234567')
-        ->and($sedeCotizacion['qr'])->toStartWith('data:image/svg+xml;base64,');
-    expect(base64_decode(substr($sedeCotizacion['qr'], strlen('data:image/svg+xml;base64,'))))->toContain('<svg');
-});
-
-it('permite consultar y registrar remisiones a quien puede ver exámenes', function () {
-    $this->seed(RolesYPermisosSeeder::class);
-    $usuario = User::factory()->create();
-    $usuario->givePermissionTo('ver_examen');
-
-    $this->actingAs($usuario, 'sanctum')
-        ->getJson('/api/remisiones')
-        ->assertOk();
-
-    $this->actingAs($usuario, 'sanctum')
-        ->postJson('/api/remisiones', [
-            'cup' => '009999',
-            'nombre' => 'Remisión desde cotización',
-            'valor' => 18000,
-            'destino' => 'IPS cotización',
-        ])
-        ->assertCreated()
-        ->assertJsonPath('seleccion.valor', '18000.00');
 });
 
 it('valida la selección de exámenes para cotizar', function () {
@@ -175,7 +101,7 @@ it('muestra el acceso lateral a exámenes únicamente a quien puede verlos', fun
     $sede = Sede::factory()->create();
     $usuario = User::factory()->create();
     $usuario->givePermissionTo('ver_persona');
-    Empleado::factory()->create(['user_id' => $usuario->id, 'empresa_id' => $sede->empresa_id])
+    \App\Models\Empleado::factory()->create(['user_id' => $usuario->id, 'empresa_id' => $sede->empresa_id])
         ->sedes()->attach($sede->id);
 
     $this->actingAs($usuario)

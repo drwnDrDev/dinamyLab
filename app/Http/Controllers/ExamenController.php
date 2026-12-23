@@ -6,9 +6,7 @@ use App\Estado;
 use App\Models\Examen;
 use App\Models\Procedimiento;
 use App\Models\Remision;
-use App\Models\Sede;
 use App\Services\EscogerReferencia;
-use App\Services\GeneradorQrContacto;
 use App\Services\GuardarResultadosLote;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -51,7 +49,7 @@ class ExamenController extends Controller
     /**
      * Genera una cotización imprimible con los exámenes seleccionados.
      */
-    public function cotizacion(Request $request, GeneradorQrContacto $generadorQr)
+    public function cotizacion(Request $request)
     {
         $datos = $request->validate([
             'examenes' => ['required', 'array', 'min:1', 'max:50'],
@@ -73,18 +71,7 @@ class ExamenController extends Controller
 
         $total = $examenes->sum(fn ($examen) => (float) $examen->valor);
 
-        $examenesIniciales = $examenes->map(fn (Examen $examen) => [
-            'id' => $examen->id,
-            'cup' => $examen->cup,
-            'nombre' => $examen->nombre,
-            'valor' => (float) $examen->valor,
-            'cantidad' => 1,
-        ])->values()->all();
-
-        $sede = $request->session()->get('sede');
-        $sedeCotizacion = $generadorQr->paraSede($sede instanceof Sede ? $sede : null);
-
-        return view('examenes.cotizacion', compact('examenes', 'total', 'examenesIniciales', 'sedeCotizacion'));
+        return view('examenes.cotizacion', compact('examenes', 'total'));
     }
 
     /**
