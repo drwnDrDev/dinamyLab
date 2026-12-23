@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Estado;
 use App\Models\Examen;
 use App\Models\Procedimiento;
+use App\Models\Remision;
 use App\Services\EscogerReferencia;
 use App\Services\GuardarResultadosLote;
 use Carbon\Carbon;
@@ -36,7 +37,41 @@ class ExamenController extends Controller
             ->paginate(25)
             ->withQueryString();
 
-        return view('examenes.index', compact('examenes'));
+        $remisiones = Remision::query()
+            ->whereHas('valores')
+            ->with(['valores' => fn ($query) => $query->orderBy('precio')->orderBy('id'), 'valores.ipsExterna'])
+            ->orderBy('nombre')
+            ->get();
+
+        return view('examenes.index', compact('examenes', 'remisiones'));
+    }
+
+    /**
+     * Genera una cotización imprimible con los exámenes seleccionados.
+     */
+    public function cotizacion(Request $request)
+    {
+        $datos = $request->validate([
+            'examenes' => ['required', 'array', 'min:1', 'max:50'],
+            'examenes.*' => ['integer', 'distinct', 'exists:examenes,id'],
+        ], [
+            'examenes.required' => 'Selecciona al menos un examen para cotizar.',
+            'examenes.array' => 'La selección de exámenes no es válida.',
+            'examenes.min' => 'Selecciona al menos un examen para cotizar.',
+            'examenes.max' => 'Solo puedes cotizar hasta 50 exámenes a la vez.',
+            'examenes.*.integer' => 'La selección de exámenes no es válida.',
+            'examenes.*.distinct' => 'No puedes repetir un examen en la cotización.',
+            'examenes.*.exists' => 'Uno de los exámenes seleccionados no existe.',
+        ]);
+
+        $examenes = Examen::query()
+            ->whereIn('id', $datos['examenes'])
+            ->orderBy('nombre')
+            ->get();
+
+        $total = $examenes->sum(fn ($examen) => (float) $examen->valor);
+
+        return view('examenes.cotizacion', compact('examenes', 'total'));
     }
 
     /**

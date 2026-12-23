@@ -14,14 +14,26 @@
                 <h1 class="text-white text-4xl font-bold font-ubuntu mt-1">Hola, {{ auth()->user()->name }}</h1>
                 <p class="text-white/65 text-base mt-1">{{ $empleado?->cargo }}</p>
             </div>
-            <a href="{{ route('ordenes.create') }}"
-               class="flex items-center gap-2 bg-white/90 text-teal-700 font-semibold px-5 py-3 rounded-xl shadow-sm hover:bg-white hover:shadow-md transition-all duration-200 whitespace-nowrap">
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24"
-                     stroke-width="2.5" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                </svg>
-                Nueva Orden
-            </a>
+            <div class="flex flex-wrap items-center gap-2">
+                @can('ver_examen')
+                    <a href="{{ route('examenes') }}" aria-label="Ver exámenes"
+                       class="flex items-center gap-2 bg-white/10 text-white border border-white/30 font-semibold px-5 py-3 rounded-xl hover:bg-white/20 transition-all duration-200 whitespace-nowrap">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24"
+                             stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2Z" />
+                        </svg>
+                        Exámenes
+                    </a>
+                @endcan
+                <a href="{{ route('ordenes.create') }}"
+                   class="flex items-center gap-2 bg-white/90 text-teal-700 font-semibold px-5 py-3 rounded-xl shadow-sm hover:bg-white hover:shadow-md transition-all duration-200 whitespace-nowrap">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24"
+                         stroke-width="2.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                    </svg>
+                    Nueva Orden
+                </a>
+            </div>
         </div>
     </div>
 

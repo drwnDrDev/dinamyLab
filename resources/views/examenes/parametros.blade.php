@@ -26,6 +26,7 @@
                     <h3 class="text-lg font-semibold mb-2">{{ $examen->nombre }}</h3>
                     <p class="text-light text-sm text-gray-800">{{ $examen->nombre_alternativo }}</p>
                     <p class="text-gray-600 mb-2">CUP: {{ $examen->cup }}</p>
+                    <p class="text-gray-600 mb-2">Valor: <x-moneda :valor="$examen->valor" class="font-semibold text-gray-800" /></p>
                     <p class="text-green-700 font-semibold mb-4">{{ $examen->sexo_aplicable }}</p>
                 </div>
                 <div class="w-3/4" >

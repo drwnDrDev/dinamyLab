@@ -23,6 +23,9 @@ $classes = ($active ?? false)
         @case('procedimientos')
         <x-iconos.procedimientos :active='$active' />
         @break
+        @case('examenes')
+        <x-iconos.examenes :active='$active' />
+        @break
         @case('resultados')
         <x-iconos.resultados :active='$active' />
         @break

@@ -56,6 +56,12 @@
             </x-nav-link>
         @endif
 
+        @can('ver_examen')
+            <x-nav-link :href="route('examenes')" icono="examenes" :active="request()->routeIs('examenes*')">
+                {{ 'Exámenes' }}
+            </x-nav-link>
+        @endcan
+
         @can('ver_resultado')
             <x-nav-link :href="route('resultados')" icono="resultados" :active="request()->routeIs('resultados*')">
                 {{ 'Resultados' }}

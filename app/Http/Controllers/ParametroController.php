@@ -13,7 +13,7 @@ class ParametroController extends Controller
      */
     public function index()
     {
-      $examenes  = Examen::select('nombre','id','cup','nombre_alternativo','sexo_aplicable')
+      $examenes  = Examen::select('nombre','id','cup','nombre_alternativo','sexo_aplicable','valor')
                 ->with('parametros')->get();
      
         return view('examenes.parametros', compact('examenes'));
