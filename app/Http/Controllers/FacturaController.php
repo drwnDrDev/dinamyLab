@@ -30,7 +30,15 @@ class FacturaController extends Controller
             $query->where('sede_id', $sede->id);
         }
 
-        $filters = $request->validate(['busqueda' => 'nullable|string|max:100', 'fecha_inicio' => 'nullable|date', 'fecha_fin' => 'nullable|date|after_or_equal:fecha_inicio', 'balance_sede_id' => 'nullable|integer|exists:sedes,id', 'vendedor_id' => 'nullable|integer|exists:users,id']);
+        $filters = $request->validate([
+            'busqueda' => 'nullable|string|max:100',
+            'balance_tipo' => 'nullable|in:dia,periodo',
+            'balance_dia' => 'nullable|date_format:Y-m-d',
+            'balance_desde' => 'nullable|date_format:Y-m-d\\TH:i',
+            'balance_hasta' => 'nullable|date_format:Y-m-d\\TH:i|after_or_equal:balance_desde',
+            'balance_sede_id' => 'nullable|integer|exists:sedes,id',
+            'balance_usuario_id' => 'nullable|integer|exists:users,id',
+        ]);
         $busqueda = trim($filters['busqueda'] ?? '');
         $facturas = $query
             ->when($busqueda !== '', function ($query) use ($busqueda) {
@@ -53,16 +61,27 @@ class FacturaController extends Controller
             ->orderByDesc('created_at')
             ->paginate(25)
             ->withQueryString();
-        $fechaInicio = $filters['fecha_inicio'] ?? now()->startOfMonth()->toDateString();
-        $fechaFin = $filters['fecha_fin'] ?? now()->toDateString();
-        $balanceQuery = Orden::whereBetween('created_at', [$fechaInicio.' 00:00:00', $fechaFin.' 23:59:59'])->where('abono', '>', 0);
+        $balanceTipo = $filters['balance_tipo'] ?? 'periodo';
+        if ($balanceTipo === 'dia') {
+            $balanceDia = Carbon::parse($filters['balance_dia'] ?? now()->toDateString());
+            $balanceDesde = $balanceDia->copy()->startOfDay();
+            $balanceHasta = $balanceDia->copy()->endOfDay();
+        } else {
+            $balanceDesde = Carbon::parse($filters['balance_desde'] ?? now()->startOfMonth()->startOfDay()->format('Y-m-d\\TH:i'));
+            $balanceHasta = Carbon::parse($filters['balance_hasta'] ?? now()->format('Y-m-d\\TH:i'))->endOfMinute();
+            $balanceDia = Carbon::parse($filters['balance_dia'] ?? now()->toDateString());
+        }
+        $balanceQuery = Orden::whereBetween('created_at', [$balanceDesde, $balanceHasta])->where('abono', '>', 0);
         if (! $request->user()->hasRole('admin')) $balanceQuery->where('sede_id', $sede->id);
         elseif (! empty($filters['balance_sede_id'])) $balanceQuery->where('sede_id', $filters['balance_sede_id']);
-        if (! empty($filters['vendedor_id'])) $balanceQuery->where('user_id', $filters['vendedor_id']);
+        if (! empty($filters['balance_usuario_id'])) $balanceQuery->where('user_id', $filters['balance_usuario_id']);
         $totalAbonos = (clone $balanceQuery)->sum('abono');
         $sedes = $request->user()->hasRole('admin') ? Sede::orderBy('nombre')->get() : collect();
-        $vendedores = User::whereIn('id', (clone $balanceQuery)->select('user_id')->whereNotNull('user_id')->distinct())->orderBy('name')->get(['id', 'name']);
-        return view('facturas.index', compact('facturas', 'fechaInicio', 'fechaFin', 'totalAbonos', 'sedes', 'vendedores'));
+        $usuariosQuery = Orden::query()->whereNotNull('user_id');
+        if (! $request->user()->hasRole('admin')) $usuariosQuery->where('sede_id', $sede->id);
+        elseif (! empty($filters['balance_sede_id'])) $usuariosQuery->where('sede_id', $filters['balance_sede_id']);
+        $usuarios = User::whereIn('id', $usuariosQuery->select('user_id')->distinct())->orderBy('name')->get(['id', 'name']);
+        return view('facturas.index', compact('facturas', 'balanceTipo', 'balanceDia', 'balanceDesde', 'balanceHasta', 'totalAbonos', 'sedes', 'usuarios'));
     }
 
     /**
