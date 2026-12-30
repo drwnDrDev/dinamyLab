@@ -101,6 +101,11 @@
 
         @endcan
 
+        @role('admin')
+        <x-nav-link :href="route('resoluciones.index')" icono="facturas" :active="request()->routeIs('resoluciones.*')">
+            {{ 'Resoluciones' }}
+        </x-nav-link>
+        @endrole
 
         @if((auth()->user()->hasRole('admin') || auth()->user()->can('ver_reportes')) && ! $soloAgente)
             <x-nav-link :href="route('reportes')" icono="reportes" :active="request()->routeIs('reportes*')">

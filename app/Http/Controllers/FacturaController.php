@@ -7,6 +7,9 @@ use App\Models\Examen;
 use App\Models\Factura;
 use App\Models\Procedimiento;
 use App\Models\Persona;
+use App\Models\Orden;
+use App\Models\Sede;
+use App\Models\User;
 
 use App\Estado;
 use App\Services\ControlSede;
@@ -27,7 +30,7 @@ class FacturaController extends Controller
             $query->where('sede_id', $sede->id);
         }
 
-        $filters = $request->validate(['busqueda' => 'nullable|string|max:100']);
+        $filters = $request->validate(['busqueda' => 'nullable|string|max:100', 'fecha_inicio' => 'nullable|date', 'fecha_fin' => 'nullable|date|after_or_equal:fecha_inicio', 'balance_sede_id' => 'nullable|integer|exists:sedes,id', 'vendedor_id' => 'nullable|integer|exists:users,id']);
         $busqueda = trim($filters['busqueda'] ?? '');
         $facturas = $query
             ->when($busqueda !== '', function ($query) use ($busqueda) {
@@ -50,7 +53,16 @@ class FacturaController extends Controller
             ->orderByDesc('created_at')
             ->paginate(25)
             ->withQueryString();
-        return view('facturas.index', compact('facturas'));
+        $fechaInicio = $filters['fecha_inicio'] ?? now()->startOfMonth()->toDateString();
+        $fechaFin = $filters['fecha_fin'] ?? now()->toDateString();
+        $balanceQuery = Orden::whereBetween('created_at', [$fechaInicio.' 00:00:00', $fechaFin.' 23:59:59'])->where('abono', '>', 0);
+        if (! $request->user()->hasRole('admin')) $balanceQuery->where('sede_id', $sede->id);
+        elseif (! empty($filters['balance_sede_id'])) $balanceQuery->where('sede_id', $filters['balance_sede_id']);
+        if (! empty($filters['vendedor_id'])) $balanceQuery->where('user_id', $filters['vendedor_id']);
+        $totalAbonos = (clone $balanceQuery)->sum('abono');
+        $sedes = $request->user()->hasRole('admin') ? Sede::orderBy('nombre')->get() : collect();
+        $vendedores = User::whereIn('id', (clone $balanceQuery)->select('user_id')->whereNotNull('user_id')->distinct())->orderBy('name')->get(['id', 'name']);
+        return view('facturas.index', compact('facturas', 'fechaInicio', 'fechaFin', 'totalAbonos', 'sedes', 'vendedores'));
     }
 
     /**
