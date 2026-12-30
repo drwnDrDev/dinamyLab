@@ -1,6 +1,6 @@
 # Checklist de trabajo y deuda técnica
 
-**Creado:** 2026-11-01 · **Reorganizado:** 2026-11-09 · **Revisado:** 2026-11-30
+**Creado:** 2026-11-01 · **Reorganizado:** 2026-11-09 · **Revisado:** 2026-12-29
 **Fuentes:** [ARQUITECTURA_Y_VIABILIDAD_COMERCIAL.md](./ARQUITECTURA_Y_VIABILIDAD_COMERCIAL.md), [MANUAL.md §7](./MANUAL.md#7-roles-permisos-y-sedes), [MATRIZ_ROLES_PERMISOS.md](./MATRIZ_ROLES_PERMISOS.md) y la lista de pendientes del equipo (2026-11-09).
 
 La versión anterior, con el detalle completo de cada ítem cerrado, está en el commit `f48fd679` (`git show f48fd679:docs/CHECKLIST_DEUDA_TECNICA.md`).
@@ -32,6 +32,21 @@ El trabajo se agrupa en **frentes** (ED, OB, EX, IM, NT, AU) y en una lista de *
 5. **Ramas cortas:** `feature/fe-<tema>` y `feature/be-<tema>`, un PR por ítem o par de ítems, y rebase sobre `main` a diario.
 
 ---
+
+## Revisión 2026-12-29 (progreso desde 2026-11-30)
+
+| Fecha / evidencia | Progreso | Efecto en el checklist |
+|---|---|---|
+| 2026-12-03, `9ff6efb3` | El dashboard separa el resumen de las órdenes recientes; los conteos se hacen con agregaciones SQL y las órdenes están paginadas. Se agregaron índices y pruebas de rendimiento funcional. | **DT-05** queda parcialmente resuelto: dashboard corregido; verificar y medir por separado el listado de personas. |
+| 2026-12-03 a 2026-12-04, `d2097c56`, `5f88b6d7` | Se incorporó importación gradual de legado con normalización/reemplazo, criterios de idempotencia, respaldo y guía de restauración. | Capacidad nueva documentada en [IMPORTACION_LEGADO.md](./IMPORTACION_LEGADO.md); no cierra por sí sola DT-06 ni la prueba de restauración operativa. |
+| 2026-12-04, `9ee84104`, `820600f5` | RIPS admite procedimientos finalizados manualmente sin crear resultados ficticios; la exportación traslada pendientes a órdenes de continuación dentro de una transacción y conserva IDs. | Riesgo operativo/documental nuevo: la asignación automática de responsable elige el primer prestador global, sin filtrar por sede ni por usuario. Ver [MANUAL.md](./MANUAL.md). |
+| 2026-12-04, `bf2fb200` | Descuentos y abonos se calculan y persisten en la orden, con pruebas del cálculo. | Nueva cobertura financiera; falta integrarla en la prueba completa DT-06. |
+| 2026-12-05, `ff3a8677` a `5cdcdb9c` | Se agregó flujo administrativo para preparar/aplicar actualizaciones web y consultar su estado, con documentación y pruebas. | Añadir a la revisión operativa de despliegue por instancia; no sustituye verificar recuperación ante fallo en hosting. |
+| 2026-12-05, `8af47bca` | Se amplió la administración de respaldos, errores y pruebas. | Mejora de operación; copia externa y restauración periódica siguen pendientes. |
+| 2026-12-07 a `1e1931b3` (2026-12-11) | Se restringió el cambio de estado desde la orden a administración; el prestador conserva acceso a gestionar el procedimiento si tiene permiso. | Aclarar el alcance actual de permisos al mantener la matriz; no habilita al prestador a cambiar estado desde la orden. |
+| 2026-12-19 a 2026-12-22, `accddb4d`, `94cb82ef`, `9efff2c5` | Se muestran precios de exámenes/remisiones y se probó una propuesta de cotización; el commit final revirtió parte de esa propuesta. | El listado de precios permanece; no contar la cotización como capacidad completa sin revisar su ruta y comportamiento actuales. |
+
+La revisión se hizo por lectura del código, historial y pruebas ya presentes. No se ejecutaron suites en este corte.
 
 ## Revisión 2026-11-29 (progreso desde 2026-11-16)
 
@@ -310,7 +325,7 @@ Notas para el BE:
 | `[x]` | DT-03 | BE | Quitar cédulas de profesionales de `EmpresaSeeder` y valores de identificación por defecto de `json_rips` | `EmpresaSeeder`, `DemoSeeder`, `ProcedimientoController`, `Api\ResultadosController` | 1h | 🟡 | 2026-11-30: seeders sintéticos, método legado sin consumidores retirado e identificaciones RIPS derivadas de empresa/profesional configurados. |
 | `[ ]` | DT-14 | BE | `caja()`: clave de caché `Eps`/`EPS` inconsistente y `TestJob` en cada petición sin caché | `AdministracionController.php:14-40` | 1h | 🟠 | 2026-11-30: confirmado por el informe operativo; unificar claves y evitar despachos repetidos. Sin corrección verificada. |
 | `[x]` | DT-04 | BE | `Api\ExamenesController::obtenerPrecio`: publicar la ruta o borrar el método y sus 8 tests `skipped` | `ExamenesPrecioApiTest` | 1–2h | 🟠 | 2026-11-12, PR #72: ruta `GET /api/examenes/precio` publicada y tests activos |
-| `[ ]` | DT-05 | BE | Quitar N+1 del dashboard y del listado de personas | `EmpleadoController::dashboard()`, `Api\ListaPersonasController` | 6–10h | 🟡 | 2026-11-29: se paginan órdenes, pero el dashboard aún carga todos los procedimientos y accede a relaciones sin eager loading completo; sigue pendiente. |
+| `[~]` | DT-05 | BE | Quitar N+1 del dashboard y del listado de personas | `EmpleadoController::dashboard()`, `Api\ListaPersonasController` | 6–10h | 🟡 | 2026-12-03: `ResumenDashboard` calcula conteos en SQL y pagina órdenes con paciente y conteo de procedimientos. Pendiente verificar/medir el listado de personas; no marcar cerrado hasta cubrir ambos alcances. |
 | `[ ]` | DT-06 | BE | Test de extremo a extremo: orden (con perfil y remisión) → procedimiento → resultado → PDF | `tests/Feature/` | 10–14h | 🔴 | Antes I-08. Completar a medida que cierren EX e IM |
 | `[ ]` | DT-07 | BE + FE | Una sola fuente de verdad para la sede activa (hoy sesión PHP y estado de React) | `resources/js/`, `SedeController` | 3–4h | 🟡 | Resto de M-07 (la caché ya está) |
 | `[?]` | DT-08 | Decisión | Cargador de listas: ¿selección asistida (actual) o importación masiva real? | `ParseadorListaPersonas` | Decisión + 6–10h | 🟡 | Antes I-07. La propuesta comercial ofrece "carga masiva" |
