@@ -186,6 +186,146 @@ class ProcedimientoController extends Controller
         return view('procedimientos.rips', compact('procedimientos', 'sedes','startDate', 'endDate'));
     }
 
+    public function reporteExamenes(Request $request)
+    {
+        $sede = $request->user()->hasRole('admin') ? null : ControlSede::autorizarSedeActiva($request);
+        $sedes = $sede ? collect([$sede]) : Sede::orderBy('nombre')->get();
+        $sexos = \App\Models\Sexo::orderBy('nombre')->get(['codigo', 'nombre']);
+        $validated = $request->validate([
+            'fecha_inicio' => ['nullable', 'date'],
+            'fecha_fin' => ['nullable', 'date', 'after_or_equal:fecha_inicio'],
+            'sede_id' => ['nullable', 'integer', 'exists:sedes,id'],
+        ]);
+        $startDate = Carbon::parse($validated['fecha_inicio'] ?? now()->startOfMonth())->startOfDay();
+        $endDate = Carbon::parse($validated['fecha_fin'] ?? now()->endOfMonth())->endOfDay();
+
+        return view('procedimientos.reporte-examenes', compact('sedes', 'sexos', 'startDate', 'endDate', 'sede', 'validated'));
+    }
+
+    public function reporteExamenIndividual(Request $request, Examen $examen)
+    {
+        $sede = $request->user()->hasRole('admin') ? null : ControlSede::autorizarSedeActiva($request);
+        $sedes = $sede ? collect([$sede]) : Sede::orderBy('nombre')->get();
+        $sexos = \App\Models\Sexo::orderBy('nombre')->get(['codigo', 'nombre']);
+        $validated = $request->validate([
+            'fecha_inicio' => ['nullable', 'date'],
+            'fecha_fin' => ['nullable', 'date', 'after_or_equal:fecha_inicio'],
+            'sede_id' => ['nullable', 'integer', 'exists:sedes,id'],
+            'sexo' => ['nullable', 'string', 'exists:sexos,codigo'],
+            'edad' => ['nullable', 'integer', 'between:0,120'],
+            'edad_desde' => ['nullable', 'required_with:edad_hasta', 'integer', 'between:0,120'],
+            'edad_hasta' => ['nullable', 'required_with:edad_desde', 'integer', 'between:0,120', 'gte:edad_desde'],
+        ]);
+        $startDate = Carbon::parse($validated['fecha_inicio'] ?? now()->startOfMonth())->startOfDay();
+        $endDate = Carbon::parse($validated['fecha_fin'] ?? now()->endOfMonth())->endOfDay();
+
+        return view('procedimientos.reporte-examen-individual', compact('examen', 'sedes', 'sexos', 'startDate', 'endDate', 'sede', 'validated'));
+    }
+
+    public function datosReporteExamenes(Request $request)
+    {
+        $sedeActiva = $request->user()->hasRole('admin') ? null : ControlSede::autorizarSedeActiva($request);
+        $validated = $request->validate([
+            'fecha_inicio' => ['nullable', 'date'],
+            'fecha_fin' => ['nullable', 'date', 'after_or_equal:fecha_inicio'],
+            'sede_id' => ['nullable', 'integer', 'exists:sedes,id'],
+            'sexo' => ['nullable', 'string', 'exists:sexos,codigo'],
+            'edad' => ['nullable', 'integer', 'between:0,120'],
+            'edad_desde' => ['nullable', 'required_with:edad_hasta', 'integer', 'between:0,120'],
+            'edad_hasta' => ['nullable', 'required_with:edad_desde', 'integer', 'between:0,120', 'gte:edad_desde'],
+        ]);
+        $startDate = Carbon::parse($validated['fecha_inicio'] ?? now()->startOfMonth())->startOfDay();
+        $endDate = Carbon::parse($validated['fecha_fin'] ?? now()->endOfMonth())->endOfDay();
+        $fechaEdad = now()->startOfDay();
+
+        $procedimientos = Procedimiento::query()
+            ->pendientesDeRips()
+            ->whereBetween('fecha', [$startDate, $endDate])
+            ->when($sedeActiva, fn ($query) => $query->where('sede_id', $sedeActiva->id))
+            ->when(! $sedeActiva && ! empty($validated['sede_id']), fn ($query) => $query->where('sede_id', $validated['sede_id']))
+            ->whereHas('orden.paciente', function ($paciente) use ($validated, $fechaEdad) {
+                if (! empty($validated['sexo'])) $paciente->where('sexo', $validated['sexo']);
+                if (isset($validated['edad'])) {
+                    $edad = (int) $validated['edad'];
+                    $paciente->whereBetween('fecha_nacimiento', [
+                        $fechaEdad->copy()->subYears($edad + 1)->addDay()->toDateString(),
+                        $fechaEdad->copy()->subYears($edad)->toDateString(),
+                    ]);
+                }
+                if (isset($validated['edad_desde'])) {
+                    $paciente->where('fecha_nacimiento', '<=', $fechaEdad->copy()->subYears((int) $validated['edad_desde'])->toDateString());
+                }
+                if (isset($validated['edad_hasta'])) {
+                    $paciente->where('fecha_nacimiento', '>=', $fechaEdad->copy()->subYears((int) $validated['edad_hasta'] + 1)->addDay()->toDateString());
+                }
+            })
+            ->with('examen:id,nombre')
+            ->selectRaw('examen_id, COUNT(*) as total_procedimientos')
+            ->groupBy('examen_id')
+            ->orderByDesc('total_procedimientos')
+            ->get();
+
+        return response()->json($procedimientos->map(fn ($item) => [
+            'id' => (int) $item->examen_id,
+            'examen' => $item->examen?->nombre ?? 'Examen sin nombre',
+            'total' => (int) $item->total_procedimientos,
+        ])->values());
+    }
+
+    public function datosReporteExamenIndividual(Request $request, Examen $examen)
+    {
+        $sedeActiva = $request->user()->hasRole('admin') ? null : ControlSede::autorizarSedeActiva($request);
+        $validated = $request->validate([
+            'fecha_inicio' => ['nullable', 'date'],
+            'fecha_fin' => ['nullable', 'date', 'after_or_equal:fecha_inicio'],
+            'sede_id' => ['nullable', 'integer', 'exists:sedes,id'],
+            'sexo' => ['nullable', 'string', 'exists:sexos,codigo'],
+            'edad' => ['nullable', 'integer', 'between:0,120'],
+            'edad_desde' => ['nullable', 'required_with:edad_hasta', 'integer', 'between:0,120'],
+            'edad_hasta' => ['nullable', 'required_with:edad_desde', 'integer', 'between:0,120', 'gte:edad_desde'],
+        ]);
+        $startDate = Carbon::parse($validated['fecha_inicio'] ?? now()->startOfMonth())->startOfDay();
+        $endDate = Carbon::parse($validated['fecha_fin'] ?? now()->endOfMonth())->endOfDay();
+        $fechaEdad = now()->startOfDay();
+
+        $procedimientos = Procedimiento::query()
+            ->pendientesDeRips()
+            ->where('examen_id', $examen->id)
+            ->whereBetween('fecha', [$startDate, $endDate])
+            ->when($sedeActiva, fn ($query) => $query->where('sede_id', $sedeActiva->id))
+            ->when(! $sedeActiva && ! empty($validated['sede_id']), fn ($query) => $query->where('sede_id', $validated['sede_id']))
+            ->whereHas('orden.paciente', function ($paciente) use ($validated, $fechaEdad) {
+                if (! empty($validated['sexo'])) $paciente->where('sexo', $validated['sexo']);
+                if (isset($validated['edad'])) {
+                    $edad = (int) $validated['edad'];
+                    $paciente->whereBetween('fecha_nacimiento', [
+                        $fechaEdad->copy()->subYears($edad + 1)->addDay()->toDateString(),
+                        $fechaEdad->copy()->subYears($edad)->toDateString(),
+                    ]);
+                }
+                if (isset($validated['edad_desde'])) {
+                    $paciente->where('fecha_nacimiento', '<=', $fechaEdad->copy()->subYears((int) $validated['edad_desde'])->toDateString());
+                }
+                if (isset($validated['edad_hasta'])) {
+                    $paciente->where('fecha_nacimiento', '>=', $fechaEdad->copy()->subYears((int) $validated['edad_hasta'] + 1)->addDay()->toDateString());
+                }
+            })
+            ->with(['orden.paciente', 'sede'])
+            ->orderByDesc('fecha')
+            ->paginate(50)
+            ->through(fn ($procedimiento) => [
+                'id' => $procedimiento->id,
+                'fecha' => $procedimiento->fecha?->format('Y-m-d H:i'),
+                'orden' => $procedimiento->orden?->numero,
+                'paciente' => $procedimiento->orden?->paciente?->nombreCompleto() ?? 'Paciente no disponible',
+                'sexo' => $procedimiento->orden?->paciente?->sexo_nombre ?? 'No especificado',
+                'sede' => $procedimiento->sede?->nombre ?? 'No disponible',
+                'estado' => $procedimiento->estado,
+            ]);
+
+        return response()->json($procedimientos);
+    }
+
     public function examenes()
     {
         $examenes = Examen::with(['procedimientos', 'ordenes'])

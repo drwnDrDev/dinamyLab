@@ -27,6 +27,7 @@
     <h2 class="font-semibold text-xl col-span-2 flex flex-col md:flex-row justify-center items-end gap-3 text-text leading-tight print:hidden">
  {{ $startDate }} - {{ $endDate }}
     </h2>
+    <p class="col-span-2 text-center"><a href="{{ route('reportes.examenes') }}" class="font-semibold text-cyan-700 underline">Abrir reporte individual por examen</a></p>
 @foreach($procedimientos as $procedimiento)
     <div class="w-11/12 flex justify-between items-center border-b border-borders py-2">
         <div>

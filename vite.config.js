@@ -21,7 +21,9 @@ export default defineConfig({
                 'resources/js/appPersona.jsx',
                 'resources/js/ExamenDetail.jsx',
                 'resources/js/components/guest/Typewriter.jsx',
-                'resources/js/convenioCreate.jsx'
+                'resources/js/convenioCreate.jsx',
+                'resources/js/reportesExamenes.jsx',
+                'resources/js/reporteExamenIndividual.jsx'
             ],
             refresh: true,
 
