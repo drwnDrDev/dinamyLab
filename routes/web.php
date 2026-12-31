@@ -167,6 +167,10 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('role_or_permission:admin|ver_reportes')->group(function () {
         Route::get('reportes', [ProcedimientoController::class, 'reportes'])->name('reportes');
+        Route::get('reportes/examenes', [ProcedimientoController::class, 'reporteExamenes'])->name('reportes.examenes');
+        Route::get('reportes/examenes/datos', [ProcedimientoController::class, 'datosReporteExamenes'])->name('reportes.examenes.datos');
+        Route::get('reportes/examenes/{examen}', [ProcedimientoController::class, 'reporteExamenIndividual'])->whereNumber('examen')->name('reportes.examenes.show');
+        Route::get('reportes/examenes/{examen}/datos', [ProcedimientoController::class, 'datosReporteExamenIndividual'])->whereNumber('examen')->name('reportes.examenes.show.datos');
     });
 
     Route::match(['get', 'post'], 'search', [SearchController::class, 'search'])
